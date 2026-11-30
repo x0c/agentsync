@@ -8,6 +8,18 @@ the named acceptance is done.
 
 ## Unreleased
 
+## 1.3.1
+
+### English
+
+- Add `agentsync skill install`, `remove`, and `status` to manage externally owned skills for selected tools.
+- Clarify per-tool instruction fragment behavior in the command-line help.
+
+### 简体中文
+
+- 新增 `agentsync skill install`、`remove` 和 `status`，可为选定工具管理外部技能。
+- 在命令行帮助中说明各工具专属规则片段的使用方式。
+
 ## 1.3.0
 
 ### English
