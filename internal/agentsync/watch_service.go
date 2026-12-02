@@ -47,36 +47,48 @@ func watchDisabledMarkerPath(cfg Config) string {
 
 func watchEnvDisabled() bool {
 	v := strings.TrimSpace(strings.ToLower(os.Getenv("AGENTSYNC_NO_WATCH")))
-	return v == "1" || v == "true" || v == "yes"
+	if v == "1" || v == "true" || v == "yes" {
+		return true
+	}
+	ci := strings.TrimSpace(strings.ToLower(os.Getenv("CI")))
+	return ci == "1" || ci == "true" || ci == "yes"
 }
 
 func isUnderTempDir(p string) bool {
 	if p == "" {
 		return false
 	}
-	tmp := os.TempDir()
-	if tmp == "" {
-		return false
-	}
 	absPath, err := filepath.Abs(p)
-	if err != nil {
-		return false
-	}
-	absTmp, err := filepath.Abs(tmp)
 	if err != nil {
 		return false
 	}
 	if resolved, err := filepath.EvalSymlinks(absPath); err == nil {
 		absPath = resolved
 	}
-	if resolved, err := filepath.EvalSymlinks(absTmp); err == nil {
-		absTmp = resolved
+	candidates := []string{os.TempDir()}
+	if runtime.GOOS == "darwin" {
+		candidates = append(candidates, "/tmp", "/private/tmp", "/var/folders", "/private/var/folders")
 	}
-	rel, err := filepath.Rel(absTmp, absPath)
-	if err != nil {
-		return false
+	for _, tmp := range candidates {
+		if tmp == "" {
+			continue
+		}
+		absTmp, err := filepath.Abs(tmp)
+		if err != nil {
+			continue
+		}
+		if resolved, err := filepath.EvalSymlinks(absTmp); err == nil {
+			absTmp = resolved
+		}
+		rel, err := filepath.Rel(absTmp, absPath)
+		if err != nil {
+			continue
+		}
+		if rel == "." || (!strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != "..") {
+			return true
+		}
 	}
-	return rel == "." || (!strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != "..")
+	return false
 }
 
 func isIsolatedWatchEnv(cfg Config, exe string) bool {
