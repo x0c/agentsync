@@ -51,6 +51,9 @@ type Config struct {
 	// canonical source for one runtime only. Empty outside global mode so
 	// repository and batch runs never pick up global overlays.
 	InstructionOverlayDir string
+	// InstructionStateDir stores last-delivered managed bodies for three-way
+	// reconciliation. It is empty in repository and batch modes.
+	InstructionStateDir string
 }
 
 type MCPTarget struct {

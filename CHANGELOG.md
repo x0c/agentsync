@@ -8,6 +8,22 @@ the named acceptance is done.
 
 ## Unreleased
 
+## 1.4.0
+
+### English
+
+- Reconcile direct edits to managed instruction copies bidirectionally: when a runtime receives a managed copy instead of a symlink (such as `~/.pi/agent/AGENTS.md` with an overlay, Cursor `.mdc`, or split Antigravity parts), `agentsync` tracks the last delivered logical body in `~/.config/agentsync/state/instructions/` and runs a line-based three-way merge before rendering outputs.
+- Keep shared and per-runtime sections isolated during reverse sync: edits to the common body merge back into `~/.config/agentsync/AGENTS.md` and propagate to other runtimes, while edits inside an `agentsync:begin overlay` block merge only into `instructions/<runtime>.md`.
+- Preserve concurrent conflicts safely: non-overlapping edits on both sides combine automatically; overlapping incompatible edits or diverged copies without a baseline write a merge draft, report `blocked`, and leave canonical, overlay, and target files untouched until resolved with `agentsync --adopt <draft>`.
+- Monitor installed instruction targets in `agentsync --watch`: direct edits to managed copies and split Antigravity parts trigger a rules-only sync (skipping MCP writes) so changes made by an agent or editor in a runtime copy propagate automatically without write loops.
+
+### 简体中文
+
+- 新增受管指令副本的双向同步：当某个运行时使用受管副本而非软链接（例如带专属片段的 `~/.pi/agent/AGENTS.md`、Cursor `.mdc` 或 Antigravity 拆分文件）时，`agentsync` 会在 `~/.config/agentsync/state/instructions/` 记录上次下发的逻辑基线，并在每次渲染前执行基于行的三方合并。
+- 反向同步时保持公共正文与专属片段隔离：公共正文的改动会合并回 `~/.config/agentsync/AGENTS.md` 并同步给其他运行时，`agentsync:begin overlay` 块内的改动只会合并回 `instructions/<runtime>.md`，不会污染其他工具。
+- 安全处理并发冲突：双边不重叠的改动自动合并；同一位置冲突或缺少基线且内容已分歧时，会生成合并草稿、报告 `blocked` 并保持权威源、专属片段与目标文件不被覆盖，待审核后通过 `agentsync --adopt <draft>` 采纳。
+- `agentsync --watch` 纳入已安装指令目标监控：直接修改受管副本或 Antigravity 拆分文件时，会自动触发仅限规则的同步（跳过 MCP 写入），把单个工具或编辑器里的修改实时同步回权威源与其他运行时，且不会产生写入死循环。
+
 ## 1.3.1
 
 ### English

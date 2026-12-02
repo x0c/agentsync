@@ -402,9 +402,10 @@ func TestOverlayAdversarialDirectoryTargetBlocked(t *testing.T) {
 	}
 }
 
-// TestOverlayAdversarialHandEditedCopyReplaced verifies that edits to a managed
-// overlay copy are overwritten, not imported, and stay recoverable in backup.
-func TestOverlayAdversarialHandEditedCopyReplaced(t *testing.T) {
+// TestOverlayAdversarialHandEditedCopyImported verifies that direct edits to a
+// managed overlay copy merge into the canonical source while the old copy and
+// source remain recoverable in backup.
+func TestOverlayAdversarialHandEditedCopyImported(t *testing.T) {
 	home, source, overlayDir := overlayFixture(t)
 	piPath := filepath.Join(home, ".pi", "agent", "AGENTS.md")
 	hardeningWrite(t, filepath.Join(overlayDir, "pi.md"), "PI_ONLY_RULE\n")
@@ -427,17 +428,23 @@ func TestOverlayAdversarialHandEditedCopyReplaced(t *testing.T) {
 	if result.Status != "replaced" {
 		t.Fatalf("hand-edited managed copy = %q, want replaced (%+v)", result.Status, report.Results)
 	}
-	if len(report.Backups) != 1 {
-		t.Fatalf("edited copy was not backed up: %+v", report.Backups)
+	if len(report.Backups) != 2 {
+		t.Fatalf("edited copy and source were not backed up: %+v", report.Backups)
 	}
-	if got := hardeningRead(t, report.Backups[0]); !strings.Contains(got, "TAMPERED_RULE") || !strings.Contains(got, managed) {
-		t.Fatalf("backup does not preserve the edited copy: %q", got)
+	var preservedEdit bool
+	for _, backup := range report.Backups {
+		if got := hardeningRead(t, backup); strings.Contains(got, "TAMPERED_RULE") && strings.Contains(got, managed) {
+			preservedEdit = true
+		}
 	}
-	if got := hardeningRead(t, piPath); strings.Contains(got, "TAMPERED_RULE") {
-		t.Fatalf("edited body survived the repair: %q", got)
+	if !preservedEdit {
+		t.Fatalf("backups do not preserve the edited copy: %+v", report.Backups)
 	}
-	if got := hardeningRead(t, source); strings.Contains(got, "TAMPERED_RULE") {
-		t.Fatalf("edited body was imported into the source: %q", got)
+	if got := hardeningRead(t, piPath); !strings.Contains(got, "TAMPERED_RULE") {
+		t.Fatalf("edited body was not preserved: %q", got)
+	}
+	if got := hardeningRead(t, source); !strings.Contains(got, "TAMPERED_RULE") || strings.Contains(got, "PI_ONLY_RULE") {
+		t.Fatalf("common edit was not imported without the overlay: %q", got)
 	}
 	recheck, err := syncConfig(cfg, Options{Check: true})
 	if err != nil {
