@@ -9,6 +9,7 @@ import (
 )
 
 func TestWatchServiceDarwinEnableIdempotentDisableAndOptOut(t *testing.T) {
+	t.Setenv("CI", "")
 	home := hardeningHome(t)
 	cfg, err := defaultGlobalConfig()
 	if err != nil {
