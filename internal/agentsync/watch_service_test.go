@@ -20,7 +20,8 @@ func TestWatchServiceDarwinEnableIdempotentDisableAndOptOut(t *testing.T) {
 	})
 	watchServiceGOOS = "darwin"
 	watchServiceUID = func() int { return 501 }
-	watchServiceExecutable = func() (string, error) { return "/usr/local/bin/agentsync", nil }
+	exePath := filepath.Join(home, "bin", "agentsync")
+	watchServiceExecutable = func() (string, error) { return exePath, nil }
 
 	loaded := false
 	var calls []string
@@ -56,7 +57,7 @@ func TestWatchServiceDarwinEnableIdempotentDisableAndOptOut(t *testing.T) {
 	}
 	plistPath := filepath.Join(home, "Library", "LaunchAgents", macosWatchLabel+".plist")
 	plist := hardeningRead(t, plistPath)
-	if !strings.Contains(plist, "<string>/usr/local/bin/agentsync</string>") || !strings.Contains(plist, "<string>--watch</string>") {
+	if !strings.Contains(plist, "<string>"+exePath+"</string>") || !strings.Contains(plist, "<string>--watch</string>") {
 		t.Fatalf("unexpected plist contents:\n%s", plist)
 	}
 
@@ -110,7 +111,7 @@ func TestWatchServiceLinuxEnableUpgradeAndDisable(t *testing.T) {
 		watchServiceExec, watchServiceExecutable, watchServiceGOOS = oldExec, oldExe, oldOS
 	})
 	watchServiceGOOS = "linux"
-	exe := "/opt/agentsync/bin/agentsync"
+	exe := filepath.Join(home, "bin", "agentsync")
 	watchServiceExecutable = func() (string, error) { return exe, nil }
 
 	active := false
@@ -140,12 +141,12 @@ func TestWatchServiceLinuxEnableUpgradeAndDisable(t *testing.T) {
 		t.Fatalf("linux enable failed: %+v, err=%v", status, err)
 	}
 	unitPath := filepath.Join(home, ".config", "systemd", "user", linuxWatchUnitName)
-	if got := hardeningRead(t, unitPath); !strings.Contains(got, `ExecStart="/opt/agentsync/bin/agentsync" --watch`) {
+	if got := hardeningRead(t, unitPath); !strings.Contains(got, `ExecStart="`+exe+`" --watch`) {
 		t.Fatalf("unexpected systemd unit:\n%s", got)
 	}
 
 	// Binary path change restarts the already-active service.
-	exe = "/usr/local/bin/agentsync"
+	exe = filepath.Join(home, "bin2", "agentsync")
 	calls = nil
 	if _, err := EnableWatchService(); err != nil {
 		t.Fatalf("linux upgrade enable failed: %v", err)
@@ -231,6 +232,7 @@ func TestEnsureWatchServiceSkipsIsolatedTempAndEnvOptOut(t *testing.T) {
 	}
 
 	// Temporary home from hardeningHome must never invoke host service managers.
+	t.Setenv("CI", "")
 	status, err := EnsureWatchService(cfg)
 	if err != nil || status.Detail != "skipped (isolated temporary environment)" {
 		t.Fatalf("isolated temp env should be skipped: %+v, err=%v", status, err)
