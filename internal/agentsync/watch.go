@@ -30,6 +30,10 @@ type watchSnapshot struct {
 	Pi     string
 	// Instructions fingerprints the optional per-runtime overlay directory.
 	Instructions string
+	// ManagedTargets fingerprints installed instruction targets (including
+	// managed copies and split Antigravity parts) so direct runtime edits
+	// trigger bidirectional reconciliation without touching MCP outputs.
+	ManagedTargets string
 }
 
 func (a watchSnapshot) equal(b watchSnapshot) bool {
@@ -185,6 +189,10 @@ func watchSnapshotOf(cfg Config) (watchSnapshot, error) {
 	if err != nil {
 		return watchSnapshot{}, err
 	}
+	snap.ManagedTargets, err = managedTargetsFingerprint(cfg)
+	if err != nil {
+		return watchSnapshot{}, err
+	}
 	snap.Detect = detectFingerprint(cfg)
 	for _, target := range cfg.MCPTargets {
 		if target.Dialect == "pi-auto" {
@@ -200,6 +208,56 @@ func watchSnapshotOf(cfg Config) (watchSnapshot, error) {
 		}
 	}
 	return snap, nil
+}
+
+func managedTargetsFingerprint(cfg Config) (string, error) {
+	h := sha256.New()
+	for _, target := range cfg.Targets {
+		if target.Detect != "" && !pathExists(target.Detect) {
+			continue
+		}
+		info, err := os.Lstat(target.Path)
+		switch {
+		case os.IsNotExist(err):
+			h.Write([]byte("missing:"))
+			h.Write([]byte(target.Path))
+			h.Write([]byte{0})
+		case err != nil:
+			return "", err
+		case isManagedLink(info):
+			dest, readErr := os.Readlink(target.Path)
+			if readErr != nil {
+				return "", readErr
+			}
+			h.Write([]byte("link:"))
+			h.Write([]byte(target.Path))
+			h.Write([]byte("->"))
+			h.Write([]byte(dest))
+			h.Write([]byte{0})
+		case info.IsDir():
+			h.Write([]byte("dir:"))
+			h.Write([]byte(target.Path))
+			h.Write([]byte{0})
+		default:
+			if err := addPathFingerprint(h, target.Path); err != nil {
+				return "", err
+			}
+			h.Write([]byte{0})
+		}
+		if target.Mode == "antigravity" {
+			parts, err := listAntigravityPartFiles(antigravityRulesDir(target.Path))
+			if err != nil {
+				return "", err
+			}
+			for _, part := range parts {
+				if err := addPathFingerprint(h, part); err != nil {
+					return "", err
+				}
+				h.Write([]byte{0})
+			}
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func pathFingerprint(path string) (string, error) {

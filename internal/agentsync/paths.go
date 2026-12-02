@@ -168,6 +168,7 @@ func defaultGlobalConfig() (Config, error) {
 		PolicyPath:   policyPath,
 		// Overlays live beside the canonical source and apply to global runs only.
 		InstructionOverlayDir: filepath.Join(filepath.Dir(source), "instructions"),
+		InstructionStateDir:   filepath.Join(filepath.Dir(source), "state", "instructions"),
 	}, nil
 }
 

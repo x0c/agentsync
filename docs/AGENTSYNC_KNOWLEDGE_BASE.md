@@ -36,6 +36,16 @@ flowchart TD
     Restore --> Backup
 ```
 
+## Bidirectional managed instructions
+
+Managed instruction copies must accept direct edits without losing them or spreading runtime-specific fragments. The canonical source remains shared, but it is no longer correct to describe synchronization as outward-only for instruction files.
+
+- Keep the last delivered logical body for each managed target in `state/instructions/`, outside Agent context. A target is dirty only when its current logical body differs from that baseline; a clean stale target never overwrites a newer canonical edit.
+- Reconcile every dirty target before rendering any output. Merge the target's common section into the canonical source with a line-based three-way merge (last delivered target, current canonical, current target). Merge an overlay section separately into its `instructions/<runtime>.md` file. Generated headers and Cursor frontmatter are excluded.
+- If only one side changed, take that side. Non-overlapping edits on both sides combine. Overlapping incompatible edits preserve both versions in a merge draft, report `blocked`, and leave the canonical source, fragments, and targets untouched. `agentsync --adopt <draft>` treats the reviewed canonical result as authoritative and refreshes the baselines.
+- A managed target without a usable baseline may be initialized only when it matches the current render. Otherwise report a conflict rather than guessing whether the copy or canonical source is newer. Missing or renumbered Antigravity parts are structural conflicts, not permission to delete canonical sections.
+- Update a target's baseline only after its output succeeds. The watcher fingerprints managed instruction outputs as rule inputs, but never runtime MCP outputs; its post-run fingerprint check prevents write loops and retries unprocessed edits.
+
 ## Instructions and aliases
 
 Generated instruction text is part of an Agent's default context. Keep generated notices and provenance concise: managed files use `<!-- managed-by: agentsync ... -->` without content hashes or source paths; optional runtime and split-part attributes remain only for lifecycle recognition. Synchronization compares file bodies rather than trusting header hashes. Imports use plain `agentsync:begin/end import` delimiters and compare the complete preserved body for deduplication, so origin paths and hashes are not written into fixed context.
@@ -99,7 +109,7 @@ A missing policy preserves the unfiltered behavior. Reject target keys that coll
 
 ## Watch
 
-The watcher tracks canonical sources, policy, runtime presence, Pi selection, and the per-runtime fragment directory. Do not monitor runtime output files such as `~/.claude.json`: that creates write loops. Runtime-side MCP edits are not automatically imported.
+The watcher tracks canonical sources, installed instruction targets (managed copies and split Antigravity parts), policy, runtime presence, Pi selection, and the per-runtime fragment directory. Do not monitor runtime MCP output files such as `~/.claude.json`: that creates write loops. Runtime-side MCP edits are not automatically imported.
 
 Instruction/skill-only changes with an unchanged policy set internal `Options.SkipMCP`. Policy changes must update both skills and MCP. `SkipMCP` is not a public CLI flag.
 
@@ -122,6 +132,7 @@ Rollback supports read-only preview, backs up current entries according to their
 | `main.go`, `types.go` | Flags, options, configuration, and report types |
 | `run.go` | Dispatch, instruction state machine, batch scanning, reports |
 | `instructions.go` | Per-runtime fragment loading, overlay rendering, runtime size warnings |
+| `instruction_sync.go`, `textmerge.go` | Managed instruction baselines, bidirectional three-way reconciliation, conflict drafts |
 | `paths.go` | Canonical sources, runtime targets, repository configuration, path expansion |
 | `files.go` | Aliases, managed copies, payload comparison, file/directory preservation |
 | `antigravity.go` | Structural rule splitting (`>22,000` B) across `~/.gemini/AGENTS.md` and `~/.gemini/config/rules/agentsync-part-*.md` |

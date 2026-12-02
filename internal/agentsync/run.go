@@ -135,6 +135,18 @@ func syncConfig(cfg Config, opts Options) (RunReport, error) {
 		}
 	}
 
+	// Reconcile direct edits to managed copies before rendering any target. A
+	// conflict stops the instruction pass without overwriting either side.
+	if !opts.Check && !opts.Force && opts.Adopt == "" {
+		proceed, err := reconcileManagedInstructions(cfg, overlays, &report)
+		if err != nil {
+			return report, err
+		}
+		if !proceed {
+			return report, nil
+		}
+	}
+
 	// Complete imports before generating copies, regardless of target ordering.
 	// Note: same-home pairs (e.g. ~/.gemini/GEMINI.md + ~/.gemini/AGENTS.md) with
 	// differing pre-existing content are both appended to the source on first
@@ -162,6 +174,11 @@ func syncConfig(cfg Config, opts Options) (RunReport, error) {
 			}
 			report.Results = append(report.Results, result)
 			report.Backups = append(report.Backups, backups...)
+			if !opts.Check && result.Status != "blocked" {
+				if err := refreshInstructionState(cfg, target); err != nil {
+					return report, err
+				}
+			}
 			continue
 		}
 		result, backup, err := syncTarget(cfg.Source, target, render, opts)
@@ -171,6 +188,11 @@ func syncConfig(cfg Config, opts Options) (RunReport, error) {
 		report.Results = append(report.Results, result)
 		if backup != "" {
 			report.Backups = append(report.Backups, backup)
+		}
+		if !opts.Check && result.Status != "blocked" {
+			if err := refreshInstructionState(cfg, target); err != nil {
+				return report, err
+			}
 		}
 		if warning := windsurfLimitWarning(cfg.Source, target, render, result.Status); warning != nil {
 			report.Results = append(report.Results, *warning)
