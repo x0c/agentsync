@@ -8,7 +8,7 @@ the named acceptance is done.
 
 ## Unreleased
 
-## 1.5.1
+## 1.5.2
 
 ### English
 
