@@ -73,7 +73,9 @@ agentsync
 | 需求 | 命令 |
 |---|---|
 | 只预览，不修改文件 | `agentsync --check` |
-| 自动同步共享目录中的改动 | `agentsync --watch` |
+| 管理默认后台自动同步服务 | `agentsync watch <enable\|disable\|status>` |
+| 在前台持续监听同步 | `agentsync --watch` |
+| 仅单次同步，不注册后台服务 | `agentsync --no-watch` |
 | 还原最近一次备份 | `agentsync --rollback latest` |
 | 将项目的 `CLAUDE.md` 链接到 `AGENTS.md` | `agentsync --repo` |
 | 查看版本号 | `agentsync --version` |

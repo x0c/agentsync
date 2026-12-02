@@ -73,7 +73,9 @@ Run `agentsync` again after changes, or use the optional watcher below.
 | Need | Command |
 |---|---|
 | Preview without writing | `agentsync --check` |
-| Automatically apply source changes | `agentsync --watch` |
+| Manage default background watcher | `agentsync watch <enable\|disable\|status>` |
+| Run watcher in the foreground | `agentsync --watch` |
+| Sync once without registering watcher | `agentsync --no-watch` |
 | Restore the latest backup | `agentsync --rollback latest` |
 | Link a project's `CLAUDE.md` to its `AGENTS.md` | `agentsync --repo` |
 | Install or remove owner-scoped skills (used by tool plugins) | `agentsync skill <install\|remove\|status>` |
