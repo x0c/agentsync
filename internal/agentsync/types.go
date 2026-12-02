@@ -10,13 +10,14 @@ type Options struct {
 	Rollback string // "latest", YYYYMMDD-HHMMSS, or path under backups/; empty = unused
 	Force    bool
 	Watch    bool
+	NoWatch  bool
 	SkipMCP  bool // Internal: watch sets this for instruction/skill-only changes to preserve runtime MCP.
 }
 
 // Validate rejects mode combinations whose flags would otherwise be ignored.
 func (opts Options) Validate() error {
-	if opts.Watch && (opts.Check || opts.Repo || opts.All != "" || opts.Adopt != "" || opts.Rollback != "" || opts.Force) {
-		return fmt.Errorf("--watch cannot be combined with --check, --repo, --all, --adopt, --rollback, or --force")
+	if opts.Watch && (opts.Check || opts.Repo || opts.All != "" || opts.Adopt != "" || opts.Rollback != "" || opts.Force || opts.NoWatch) {
+		return fmt.Errorf("--watch cannot be combined with --check, --repo, --all, --adopt, --rollback, --force, or --no-watch")
 	}
 	if opts.Rollback != "" && (opts.Repo || opts.All != "" || opts.Adopt != "" || opts.Force) {
 		return fmt.Errorf("--rollback cannot be combined with --repo, --all, --adopt, or --force")

@@ -127,6 +127,13 @@ cp "$TMP_DIR/agentsync" "$INSTALL_DIR/agentsync" \
 chmod 755 "$INSTALL_DIR/agentsync"
 
 say "Installed $TAG_LABEL to $INSTALL_DIR/agentsync"
+if [ -z "${AGENTSYNC_NO_WATCH:-}" ] && [ -z "${CI:-}" ]; then
+    if "$INSTALL_DIR/agentsync" watch enable >/dev/null 2>&1; then
+        say "Background watch service enabled and started (disable anytime with 'agentsync watch disable')."
+    else
+        say "Note: could not register the background watch service automatically; run 'agentsync watch enable' or 'agentsync --watch' if needed."
+    fi
+fi
 case ":$PATH:" in
     *":$INSTALL_DIR:"*)
         say "Run 'agentsync --version' to verify the installation."

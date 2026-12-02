@@ -8,7 +8,9 @@ This guide covers commands, report states, service setup, validation, and releas
 |---|---|---|
 | Preview global synchronization | `agentsync --check` | No |
 | Apply global synchronization | `agentsync` | Yes |
-| Keep canonical changes applied | `agentsync --watch` | On changes |
+| Keep canonical changes applied (foreground) | `agentsync --watch` | On changes |
+| Manage default background watcher | `agentsync watch <enable\|disable\|status>` | Enable/disable only |
+| Sync once without touching background watcher | `agentsync --no-watch` | Yes |
 | Align the current repository's instruction entry | `agentsync --repo` | Yes |
 | Align repositories under a directory | `agentsync --all ~/projects` | Yes |
 | Adopt a reviewed merge draft | `agentsync --adopt <draft>` | Yes |
@@ -122,7 +124,7 @@ Instruction/skill-only changes with an unchanged policy skip MCP writes. MCP, po
 
 An empty, malformed, or missing-`mcpServers` canonical file is rejected without clearing installed configurations. Watch mode also rejects an explicitly empty server map while installed runtimes still contain servers. An intentional clear requires a one-shot apply.
 
-Watch cannot combine with `--check`, `--repo`, `--all`, `--adopt`, `--rollback`, or `--force`. Service setup uses the templates in `contrib/`; there is no `service install` command. Templates exist for Linux (`contrib/systemd/`), macOS (`contrib/launchd/`), and Windows (`contrib/windows/`).
+Watch cannot combine with `--check`, `--repo`, `--all`, `--adopt`, `--rollback`, or `--force`. Background watching is enabled by default when you install via `install.sh` / `install.ps1` or run `agentsync` in global mode (the CLI still exits after syncing once so scripts do not block). Manage the per-user background service with `agentsync watch enable`, `agentsync watch disable`, and `agentsync watch status`, or pass `--no-watch` / `AGENTSYNC_NO_WATCH=1` to skip background registration. Service templates remain available in `contrib/` for Linux (`contrib/systemd/`), macOS (`contrib/launchd/`), and Windows (`contrib/windows/`).
 
 On Linux, after installing the binary at the template's configured path:
 

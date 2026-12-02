@@ -70,7 +70,18 @@ func runOnce(opts Options) (runErr error) {
 		return err
 	}
 	printReport(report, opts)
-	return reportError(report)
+	if err := reportError(report); err != nil {
+		return err
+	}
+	if !opts.Check && !opts.Repo && opts.All == "" && opts.Rollback == "" && !opts.Force && !opts.Watch && !opts.NoWatch {
+		status, err := EnsureWatchService(cfg)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "agentsync: warning: background watch service not started: %v\n", err)
+		} else if status.Detail == "enabled and started" {
+			fmt.Fprintf(os.Stderr, "agentsync: background watch enabled (%s)\n", status.ServicePath)
+		}
+	}
+	return nil
 }
 
 func reportError(report RunReport) error {

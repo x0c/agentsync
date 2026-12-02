@@ -19,9 +19,11 @@ import (
 const usageSynopsis = `agentsync keeps every installed AI coding tool on one canonical instruction source.
 
 Usage:
-  agentsync            sync once
+  agentsync            sync once and ensure background watch is running
   agentsync --check    preview without writing
-  agentsync --watch    keep running and resync on change
+  agentsync --watch    keep running in the foreground and resync on change
+  agentsync --no-watch sync once without registering the background watcher
+  agentsync watch <enable|disable|status>  manage the background watcher service
   agentsync skill <install|remove|status> [flags]  manage externally owned skills
 
 Canonical source: ~/.config/agentsync (AGENTSYNC_CONFIG_HOME overrides; %APPDATA%\agentsync on Windows)
@@ -67,6 +69,9 @@ func runCLI(args []string, stderr, stdout io.Writer) int {
 	if len(args) > 0 && args[0] == "skill" {
 		return runSkillCLI(args[1:], stderr, stdout)
 	}
+	if len(args) > 0 && args[0] == "watch" {
+		return runWatchCLI(args[1:], stderr, stdout)
+	}
 	opts := agentsync.Options{}
 	flags := flag.NewFlagSet("agentsync", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -80,6 +85,7 @@ func runCLI(args []string, stderr, stdout io.Writer) int {
 	flags.StringVar(&opts.Rollback, "rollback", "", "restore a backup stamp: latest or YYYYMMDD-HHMMSS")
 	flags.BoolVar(&opts.Force, "force", false, "replace conflicting files after backing them up")
 	flags.BoolVar(&opts.Watch, "watch", false, "keep running and sync when the canonical source or an installed runtime changes")
+	flags.BoolVar(&opts.NoWatch, "no-watch", false, "skip registering or starting the background watch service")
 	flags.Usage = func() {
 		out := flags.Output()
 		_, _ = fmt.Fprint(out, usageSynopsis)
@@ -286,4 +292,45 @@ func runSkillCLI(args []string, stderr, stdout io.Writer) int {
 		}
 		return emitSkillReport(stdout, report, opts.JSON)
 	}
+}
+
+const watchUsage = `Manage the per-user background agentsync --watch service.
+
+Usage:
+  agentsync watch enable   register and start the background watcher
+  agentsync watch disable  stop and remove the background watcher
+  agentsync watch status   show whether the background watcher is running
+`
+
+func runWatchCLI(args []string, stderr, stdout io.Writer) int {
+	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
+		_, _ = fmt.Fprint(stdout, watchUsage)
+		return 0
+	}
+	if len(args) > 1 {
+		return cliDiagnostic(stderr, 2, "unexpected arguments %q for watch %s", args[1:], args[0])
+	}
+	var (
+		status agentsync.WatchServiceStatus
+		err    error
+	)
+	switch args[0] {
+	case "enable":
+		status, err = agentsync.EnableWatchService()
+	case "disable":
+		status, err = agentsync.DisableWatchService()
+	case "status":
+		status, err = agentsync.GetWatchServiceStatus()
+	default:
+		return cliDiagnostic(stderr, 2, "unknown watch subcommand %q (expected enable, disable, or status)", args[0])
+	}
+	if err != nil {
+		return cliDiagnostic(stderr, 1, "%s", err)
+	}
+	if status.ServicePath != "" {
+		_, _ = fmt.Fprintf(stdout, "agentsync watch (%s): %s (%s)\n", status.Platform, status.Detail, status.ServicePath)
+	} else {
+		_, _ = fmt.Fprintf(stdout, "agentsync watch (%s): %s\n", status.Platform, status.Detail)
+	}
+	return 0
 }

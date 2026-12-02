@@ -191,6 +191,17 @@ try {
             Add-ToUserPath -Directory $installDirectory
         }
         Write-Step "Installed $tag to $destination"
+        if (-not $env:AGENTSYNC_NO_WATCH -and -not $env:CI) {
+            try {
+                & $destination watch enable | Out-Null
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Step "Background watch service enabled and started (disable anytime with 'agentsync watch disable')."
+                }
+            }
+            catch {
+                Write-Step "Note: could not register the background watch service automatically; run 'agentsync watch enable' if needed."
+            }
+        }
         Write-Step "Run 'agentsync --version' to verify the installation."
     }
     finally {

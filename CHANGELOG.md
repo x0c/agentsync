@@ -8,6 +8,20 @@ the named acceptance is done.
 
 ## Unreleased
 
+## 1.5.0
+
+### English
+
+- Enable background `agentsync --watch` by default: installing via `install.sh` / `install.ps1` or running `agentsync` in global mode automatically registers and starts the per-user background watcher (macOS `launchd` LaunchAgent `top.x0c.agentsync`, Linux `systemd --user` `agentsync.service`, Windows Scheduled Task `agentsync-watch`) while the CLI still exits after syncing once so scripts never hang.
+- Add `agentsync watch enable`, `disable`, and `status` subcommands to manage the background watcher service, plus `--no-watch` and `AGENTSYNC_NO_WATCH=1` to skip background registration. Disabling records `~/.config/agentsync/state/watch-disabled` so later `agentsync` runs respect the opt-out until re-enabled.
+- Keep isolated tests and headless hosts safe: automatic background registration never touches host service managers in `--check`, `--repo`, `--all`, `--rollback`, `--force`, or temporary-home/binary test runs, and unavailable service managers emit a non-fatal warning rather than failing synchronization.
+
+### 简体中文
+
+- 默认开启后台 `agentsync --watch` 服务：通过 `install.sh` / `install.ps1` 安装或在全局模式运行 `agentsync` 时，会自动注册并启动当前用户的后台监听服务（macOS `launchd` `top.x0c.agentsync`、Linux `systemd --user` `agentsync.service`、Windows 计划任务 `agentsync-watch`），同时命令行在单次同步完成后仍正常退出，不阻塞脚本。
+- 新增 `agentsync watch enable`、`disable` 和 `status` 子命令用于管理后台服务，并提供 `--no-watch` 参数与 `AGENTSYNC_NO_WATCH=1` 环境变量按需跳过；执行 `disable` 后会记录 `~/.config/agentsync/state/watch-disabled`，后续运行 `agentsync` 不会重新拉起，直到再次 `enable`。
+- 保持测试隔离与无头环境安全：`--check`、`--repo`、`--all`、`--rollback`、`--force` 及临时目录测试不会触碰宿主机服务管理器；服务管理器不可用时仅输出非致命警告，不影响正常同步。
+
 ## 1.4.0
 
 ### English
