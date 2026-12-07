@@ -1,6 +1,7 @@
 package agentsync
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -631,6 +632,12 @@ func defaultSourceContent() string {
 }
 
 func printReport(report RunReport, opts Options) {
+	if opts.JSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(report)
+		return
+	}
 	mode := "apply"
 	if opts.Check {
 		mode = "check"

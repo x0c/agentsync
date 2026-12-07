@@ -47,6 +47,20 @@ jobs:
       - name: Test repository checks
         run: python -m unittest discover -s scripts -p "test_*.py"
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build embedded WebUI
+        working-directory: web
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
       - name: Setup Go
         uses: actions/setup-go@v6
         with:

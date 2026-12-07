@@ -478,11 +478,11 @@ func TestDefaultGlobalConfigIncludesAntigravity(t *testing.T) {
 		detect string
 	}{
 		{"antigravity", filepath.Join(".gemini", "config", "skills"), filepath.Join(".gemini", "config")},
-		{"antigravity-cli", filepath.Join(".gemini", "antigravity-cli", "skills"), filepath.Join(".gemini", "antigravity-cli")},
+		{"antigravity", filepath.Join(".gemini", "antigravity-cli", "skills"), filepath.Join(".gemini", "antigravity-cli")},
 	} {
 		var found *SkillTarget
 		for i := range cfg.SkillTargets {
-			if cfg.SkillTargets[i].Name == want.name {
+			if cfg.SkillTargets[i].Name == want.name && strings.HasSuffix(cfg.SkillTargets[i].Path, want.suffix) {
 				found = &cfg.SkillTargets[i]
 				break
 			}
@@ -625,7 +625,7 @@ func TestAntigravityPolicyKeysAreIndependent(t *testing.T) {
 	}
 	policyPath := filepath.Join(dir, "sync-policy.json")
 	if err := os.WriteFile(policyPath, []byte(`{
-  "skills": {"default": "allow", "targets": {"antigravity-cli": {"deny": ["drop-me"]}}},
+  "skills": {"default": "allow", "targets": {"antigravity": {"deny": ["drop-me"]}}},
   "mcp": {"default": "allow", "targets": {"antigravity": {"deny": ["drop-me"]}}}
 }
 `), 0o644); err != nil {
@@ -638,7 +638,7 @@ func TestAntigravityPolicyKeysAreIndependent(t *testing.T) {
 		PolicyPath:  policyPath,
 		SkillTargets: []SkillTarget{
 			{Name: "antigravity", Path: filepath.Join(configDir, "skills"), Detect: configDir},
-			{Name: "antigravity-cli", Path: filepath.Join(cliDir, "skills"), Detect: cliDir},
+			{Name: "antigravity", Path: filepath.Join(cliDir, "skills"), Detect: cliDir},
 		},
 		MCPTargets: []MCPTarget{
 			{Name: "antigravity", Path: filepath.Join(configDir, "mcp_config.json"), Detect: configDir, Dialect: "windsurf", Format: "json", Mode: "file"},
@@ -650,18 +650,16 @@ func TestAntigravityPolicyKeysAreIndependent(t *testing.T) {
 	if _, err := syncConfig(cfg, Options{}); err != nil {
 		t.Fatalf("syncConfig() error = %v", err)
 	}
-	if !symlinkPointsTo(cfg.SkillTargets[0].Path, skillSource) {
-		t.Fatal("unfiltered antigravity skills should keep root symlink")
-	}
-	cliSkills := cfg.SkillTargets[1].Path
-	if symlinkPointsTo(cliSkills, skillSource) {
-		t.Fatal("filtered antigravity-cli skills must not be a root symlink")
-	}
-	if pathExists(filepath.Join(cliSkills, "drop-me")) {
-		t.Fatal("antigravity-cli should not expose denied skill")
-	}
-	if !pathExists(filepath.Join(configDir, "skills", "drop-me")) {
-		t.Fatal("denying antigravity-cli must not strip the independent antigravity target")
+	for _, target := range cfg.SkillTargets {
+		if symlinkPointsTo(target.Path, skillSource) {
+			t.Fatalf("filtered antigravity skills %s must not be a root symlink", target.Path)
+		}
+		if pathExists(filepath.Join(target.Path, "drop-me")) {
+			t.Fatalf("antigravity skills %s should not expose denied skill", target.Path)
+		}
+		if !pathExists(filepath.Join(target.Path, "keep-me")) {
+			t.Fatalf("antigravity skills %s should keep allowed skill", target.Path)
+		}
 	}
 	data, err := os.ReadFile(cfg.MCPTargets[0].Path)
 	if err != nil {

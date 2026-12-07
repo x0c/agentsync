@@ -11,13 +11,14 @@ type Options struct {
 	Force    bool
 	Watch    bool
 	NoWatch  bool
+	JSON     bool
 	SkipMCP  bool // Internal: watch sets this for instruction/skill-only changes to preserve runtime MCP.
 }
 
 // Validate rejects mode combinations whose flags would otherwise be ignored.
 func (opts Options) Validate() error {
-	if opts.Watch && (opts.Check || opts.Repo || opts.All != "" || opts.Adopt != "" || opts.Rollback != "" || opts.Force || opts.NoWatch) {
-		return fmt.Errorf("--watch cannot be combined with --check, --repo, --all, --adopt, --rollback, --force, or --no-watch")
+	if opts.Watch && (opts.Check || opts.Repo || opts.All != "" || opts.Adopt != "" || opts.Rollback != "" || opts.Force || opts.NoWatch || opts.JSON) {
+		return fmt.Errorf("--watch cannot be combined with --check, --repo, --all, --adopt, --rollback, --force, --no-watch, or --json")
 	}
 	if opts.Rollback != "" && (opts.Repo || opts.All != "" || opts.Adopt != "" || opts.Force) {
 		return fmt.Errorf("--rollback cannot be combined with --repo, --all, --adopt, or --force")
@@ -75,17 +76,17 @@ type SkillTarget struct {
 }
 
 type TargetResult struct {
-	Path   string
-	Status string
-	Detail string
+	Path   string `json:"path"`
+	Status string `json:"status"`
+	Detail string `json:"detail,omitempty"`
 }
 
 type RunReport struct {
-	Source       string
-	Results      []TargetResult
-	SkillResults []TargetResult
-	MCPResults   []TargetResult
-	MergeDraft   string
-	Backups      []string
-	Repositories int
+	Source       string         `json:"source"`
+	Results      []TargetResult `json:"results,omitempty"`
+	SkillResults []TargetResult `json:"skillResults,omitempty"`
+	MCPResults   []TargetResult `json:"mcpResults,omitempty"`
+	MergeDraft   string         `json:"mergeDraft,omitempty"`
+	Backups      []string       `json:"backups,omitempty"`
+	Repositories int            `json:"repositories,omitempty"`
 }

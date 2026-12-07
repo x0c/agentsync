@@ -8,6 +8,32 @@ the named acceptance is done.
 
 ## Unreleased
 
+## 1.6.0
+
+### English
+
+- Add embedded local WebUI (`agentsync ui [--addr 127.0.0.1:3847] [--no-open]`): launches a loopback-only web interface bundled directly into the single Go binary via `go:embed` with zero external runtime dependencies.
+  - **Overview**: inspect effective startup instructions, color-coded startup context token budgets (explicitly distinguishing startup index tokens for skill descriptions and MCP schemas from full `SKILL.md` bodies), active skills, and active MCP tools for any installed runtime or project repository.
+  - **Docs & Knowledge Graph**: browse and edit `AGENTS.md`, per-runtime overlays, and linked `docs/` Markdown trees with YAML frontmatter cards, CodeMirror 6 editing, heading outline, local backlinks/outlinks, and a 3-mode Document Knowledge Graph (Hierarchy, 3-column Focus Walk, and Broken Link / Orphan diagnostics).
+  - **Skills & MCP**: manage per-runtime skill and MCP distribution policies visually with instant saves and Undo Toasts, without hand-editing `sync-policy.json`, while keeping MCP secret values redacted.
+  - **Sync & History**: preview dry-run sync status, apply changes, toggle background `watch`, adopt pending `merge-drafts/`, and roll back `backups/` snapshots.
+- Add `agentsync inspect [--runtime <name>] [--repo <path>] [--json]` for read-only inspection of canonical sources, installed runtimes, startup token budgets, skills, MCP servers, backups, and merge drafts.
+- Unify `antigravity` runtime handling so both Antigravity App/IDE (`~/.gemini/config/skills`) and CLI (`~/.gemini/antigravity-cli/skills`) share the `antigravity` runtime key cleanly (retaining `antigravity-cli` as an inspect alias).
+- Reduce idle CPU usage in `agentsync --watch`: cache per-file SHA-256 digests keyed by `(mtime, size)`, back off idle polling adaptively from 2s up to 10s (snapping back immediately on changes), and skip `node_modules`, `__pycache__`, and `.venv` trees.
+- Update ecosystem link from `sesskit` to `seshkit` in both READMEs.
+
+### 简体中文
+
+- 新增内置本地 WebUI（`agentsync ui [--addr 127.0.0.1:3847] [--no-open]`）：通过 `go:embed` 直接打进单一 Go 二进制，默认仅监听本地回环地址，100% 离线运行、零额外运行时依赖。
+  - **Overview（总览）**：按已安装工具与可选项目仓库查看实际生效的启动规则、分类配色的启动上下文 Token 预算（明确区分 Skill/MCP 启动索引 Token 与 `SKILL.md` 正文大小），以及当前启用的 Skills 与 MCP 工具。
+  - **Docs 与文档知识图谱**：浏览并编辑 `AGENTS.md`、各工具专属片段和 `docs/` 知识文档，支持 YAML frontmatter 卡片渲染、CodeMirror 6 编辑、右侧大纲与局部双向链，以及「分层架构 / 三栏焦点漫游 / 死链与孤儿诊断」三视图文档知识图谱。
+  - **Skills & MCP**：可视化管理各工具的 Skill 与 MCP 分发策略，改完即生效并支持底部 Undo 撤销，无需手写 `sync-policy.json`，且全程脱敏不展示 MCP 密钥值。
+  - **Sync & History**：预览只读同步状态、一键应用同步、开关后台 `watch`、采纳 `merge-drafts/` 合并草稿，以及按快照回滚 `backups/`。
+- 新增只读检查命令 `agentsync inspect [--runtime <name>] [--repo <path>] [--json]`，输出规范源、已安装运行时、启动上下文 Token 预算、Skills、MCP、快照和合并草稿的结构化信息。
+- 统一 `antigravity` 运行时标识，使 Antigravity App/IDE（`~/.gemini/config/skills`）与 CLI（`~/.gemini/antigravity-cli/skills`）共用同一个 `antigravity` 策略与检查视图（同时保留 `antigravity-cli` 检查别名兼容）。
+- 优化 `agentsync --watch` 后台空载 CPU 占用：按 `(mtime, size)` 缓存文件 SHA-256 摘要、空载轮询自适应退避（2s → 10s，检测到变更立即恢复）并跳过 `node_modules`、`__pycache__` 与 `.venv` 目录。
+- 同步更新中英文 README 中的生态项目链接（`sesskit` → `seshkit`）。
+
 ## 1.5.2
 
 ### English

@@ -21,3 +21,9 @@ coverage.out
 # Python check caches
 __pycache__/
 *.pyc
+
+# WebUI build artifacts
+node_modules/
+web/node_modules/
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep

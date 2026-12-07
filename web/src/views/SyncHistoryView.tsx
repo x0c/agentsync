@@ -1,0 +1,363 @@
+import {
+  Badge,
+  Button,
+  ConfirmAction,
+  LoadingButton,
+  Notice,
+  Panel,
+  Skeleton,
+  StatusDot,
+  Switch,
+  toast,
+} from '@x0c/ui'
+import { ChevronDown, ChevronRight, RefreshCw, RotateCcw } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { api } from '../api/client'
+import type { InspectResponse, RunReport, TargetResult } from '../api/types'
+
+interface SyncHistoryViewProps {
+  data: InspectResponse | null
+  onRefresh: () => void
+}
+
+function statusTone(status: string): 'success' | 'warning' | 'danger' | 'neutral' {
+  switch (status) {
+    case 'ok':
+    case 'linked':
+    case 'updated':
+    case 'copied':
+    case 'created':
+    case 'restored':
+      return 'success'
+    case 'would-update':
+    case 'would-create':
+    case 'would-link':
+    case 'warning':
+      return 'warning'
+    case 'conflict':
+    case 'error':
+      return 'danger'
+    default:
+      return 'neutral'
+  }
+}
+
+
+function displayPath(rawPath: string, configRoot?: string, displayConfigRoot?: string): string {
+  if (!rawPath) return rawPath
+  if (configRoot && displayConfigRoot && displayConfigRoot.startsWith('~')) {
+    const idx = configRoot.indexOf('/.config/')
+    if (idx > 0) {
+      const homePrefix = configRoot.slice(0, idx)
+      if (rawPath.startsWith(homePrefix + '/')) {
+        return '~' + rawPath.slice(homePrefix.length)
+      }
+    }
+  }
+  return rawPath.replace(/^\/(?:Users|home)\/[^/]+\//, '~/')
+}
+
+export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
+  const [checkReport, setCheckReport] = useState<RunReport | null>(null)
+  const [checking, setChecking] = useState(true)
+  const [applying, setApplying] = useState(false)
+  const [watchBusy, setWatchBusy] = useState(false)
+  const [expandedBackup, setExpandedBackup] = useState<string | null>(null)
+  const [showAllTargets, setShowAllTargets] = useState(false)
+
+  const runCheck = useCallback(async () => {
+    setChecking(true)
+    try {
+      const rep = await api.syncCheck()
+      setCheckReport(rep)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Preview check failed')
+    } finally {
+      setChecking(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void runCheck()
+  }, [runCheck])
+
+  const allResults: Array<{ group: string; item: TargetResult }> = [
+    ...(checkReport?.results ?? []).map((item) => ({ group: 'Instructions', item })),
+    ...(checkReport?.skillResults ?? []).map((item) => ({ group: 'Skills', item })),
+    ...(checkReport?.mcpResults ?? []).map((item) => ({ group: 'MCP', item })),
+  ]
+
+  const pendingItems = allResults.filter(
+    ({ item }) =>
+      item.status !== 'ok' &&
+      item.status !== 'skipped' &&
+      item.status !== 'unchanged' &&
+      !item.status.startsWith('not-installed'),
+  )
+  const hasConflicts = allResults.some(({ item }) => item.status === 'conflict')
+
+  const handleApply = async (force = false) => {
+    if (applying) return
+    setApplying(true)
+    try {
+      await api.syncApply(force)
+      toast.success('Sync applied')
+      await runCheck()
+      onRefresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Sync failed')
+    } finally {
+      setApplying(false)
+    }
+  }
+
+  const handleAdopt = async (draft: string) => {
+    try {
+      await api.syncAdopt(draft)
+      toast.success(`Adopted ${draft}`)
+      await runCheck()
+      onRefresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Adopt failed')
+    }
+  }
+
+  const handleRollback = async (stamp: string) => {
+    try {
+      await api.syncRollback(stamp)
+      toast.success(`Rolled back to ${stamp}`)
+      await runCheck()
+      onRefresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Rollback failed')
+    }
+  }
+
+  const handleToggleWatch = async (enable: boolean) => {
+    if (watchBusy) return
+    setWatchBusy(true)
+    try {
+      await api.setWatch(enable ? 'enable' : 'disable')
+      toast.success(enable ? 'Background watch enabled' : 'Background watch disabled')
+      onRefresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update watch service')
+    } finally {
+      setWatchBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Dry-Run Sync Preview */}
+      <Panel flush className="mb-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+          <div>
+            <h2 className="text-sm font-semibold">Sync Preview</h2>
+            <p className="text-xs text-muted-foreground">
+              {checking
+                ? 'Checking installed tools...'
+                : pendingItems.length === 0
+                  ? 'All installed tools are up to date.'
+                  : `${pendingItems.length} pending item${pendingItems.length > 1 ? 's' : ''} detected.`}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={runCheck} disabled={checking}>
+              <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
+              Re-check
+            </Button>
+            {hasConflicts ? (
+              <ConfirmAction
+                title="Replace conflicting files?"
+                description="Existing conflicting files will be backed up into a recoverable snapshot before being replaced."
+                confirmLabel="Backup & Apply"
+                onConfirm={() => handleApply(true)}
+                trigger={
+                  <LoadingButton size="sm" className="h-8" pending={applying}>
+                    Resolve & Apply
+                  </LoadingButton>
+                }
+              />
+            ) : (
+              <LoadingButton size="sm" className="h-8" pending={applying} onClick={() => handleApply(false)}>
+                Apply Sync
+              </LoadingButton>
+            )}
+          </div>
+        </div>
+
+        <div className="divide-y divide-border text-xs">
+          {checking && !checkReport ? (
+            <div className="space-y-2 p-5">
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-4/5" />
+            </div>
+          ) : pendingItems.length > 0 ? (
+            pendingItems.map(({ group, item }, idx) => (
+              <div key={`${group}-${item.path}-${idx}`} className="flex items-center justify-between gap-4 px-5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Badge variant="outline" className="shrink-0 text-[10px] font-normal">
+                    {group}
+                  </Badge>
+                  <span className="truncate font-mono text-foreground">{displayPath(item.path, data?.configRoot, data?.displayConfigRoot)}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2.5 text-muted-foreground">
+                  {item.detail && <span className="hidden max-w-[240px] truncate md:inline">{item.detail}</span>}
+                  <StatusDot tone={statusTone(item.status)}>{item.status}</StatusDot>
+                </div>
+              </div>
+            ))
+          ) : (() => {
+            const installedTargets = allResults.filter(({ item }) => item.status !== 'skipped')
+            return (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowAllTargets((v) => !v)}
+                  className="flex w-full items-center justify-between px-5 py-3 text-left text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+                >
+                  <span className="flex items-center gap-2">
+                    {showAllTargets ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                    <span>
+                      {showAllTargets ? 'Hide' : 'Show'} {installedTargets.length} synced target{installedTargets.length === 1 ? '' : 's'}
+                    </span>
+                  </span>
+                  <StatusDot tone="success">All synced</StatusDot>
+                </button>
+                {showAllTargets && (
+                  <div className="divide-y divide-border border-t border-border">
+                    {installedTargets.map(({ group, item }, idx) => (
+                      <div key={`${group}-${item.path}-${idx}`} className="flex items-center justify-between gap-4 px-5 py-2.5">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Badge variant="outline" className="shrink-0 text-[10px] font-normal">
+                            {group}
+                          </Badge>
+                          <span className="truncate font-mono text-foreground">{displayPath(item.path, data?.configRoot, data?.displayConfigRoot)}</span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2.5 text-muted-foreground">
+                          {item.detail && <span className="hidden max-w-[240px] truncate md:inline">{item.detail}</span>}
+                          <StatusDot tone={statusTone(item.status)}>{item.status}</StatusDot>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
+        </div>
+      </Panel>
+
+      {/* Merge Drafts (only shown when present) */}
+      {data?.mergeDrafts && data.mergeDrafts.length > 0 && (
+        <Panel flush className="mb-0">
+          <div className="border-b border-border px-5 py-3.5">
+            <h2 className="text-sm font-semibold">Merge Drafts ({data.mergeDrafts.length})</h2>
+          </div>
+          <div className="divide-y divide-border text-xs">
+            {data.mergeDrafts.map((draft) => (
+              <div key={draft} className="flex items-center justify-between gap-3 px-5 py-3">
+                <span className="truncate font-mono">{displayPath(draft, data?.configRoot, data?.displayConfigRoot)}</span>
+                <ConfirmAction
+                  title="Adopt merge draft?"
+                  description={`Replace canonical AGENTS.md with ${draft}? A backup snapshot is created automatically.`}
+                  confirmLabel="Adopt"
+                  onConfirm={() => handleAdopt(draft)}
+                  trigger={
+                    <Button size="sm" variant="outline" className="h-7">
+                      Adopt
+                    </Button>
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {/* Background Watch */}
+      <Panel flush className="mb-0">
+        <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+          <div>
+            <div className="text-sm font-semibold">Background Watch</div>
+            <p className="text-xs text-muted-foreground">
+              {data?.watch.detail || 'Automatically sync when canonical files change.'}
+            </p>
+          </div>
+          <Switch
+            checked={Boolean(data?.watch.running)}
+            disabled={watchBusy || !data}
+            aria-label="Toggle background watch"
+            onCheckedChange={handleToggleWatch}
+          />
+        </div>
+      </Panel>
+
+      {/* Snapshots / Backups */}
+      <Panel flush className="mb-0">
+        <div className="border-b border-border px-5 py-3.5">
+          <h2 className="text-sm font-semibold">
+            Snapshots{' '}
+            <span className="font-normal text-muted-foreground">({data?.backups.length ?? 0})</span>
+          </h2>
+        </div>
+        <div className="divide-y divide-border text-xs">
+          {!data?.backups || data.backups.length === 0 ? (
+            <div className="px-5 py-6 text-muted-foreground">No backup snapshots yet.</div>
+          ) : (
+            data.backups.map((b) => {
+              const open = expandedBackup === b.stamp
+              return (
+                <div key={b.stamp} className="px-5 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedBackup(open ? null : b.stamp)}
+                      className="flex items-center gap-2 text-left font-medium text-foreground"
+                    >
+                      {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                      <span className="font-mono">{b.stamp}</span>
+                      <span className="font-normal text-muted-foreground">
+                        · {b.entryCount} file{b.entryCount === 1 ? '' : 's'}
+                      </span>
+                    </button>
+
+                    <ConfirmAction
+                      title={`Roll back to ${b.stamp}?`}
+                      description={`This restores ${b.entryCount} backed-up file${b.entryCount === 1 ? '' : 's'} from snapshot ${b.stamp}.`}
+                      confirmLabel="Roll Back"
+                      destructive
+                      onConfirm={() => handleRollback(b.stamp)}
+                      trigger={
+                        <Button type="button" variant="outline" size="sm" className="h-7 gap-1">
+                          <RotateCcw className="h-3 w-3" />
+                          Rollback
+                        </Button>
+                      }
+                    />
+                  </div>
+                  {open && b.originals && b.originals.length > 0 && (
+                    <div className="mt-2.5 space-y-1 pl-6 font-mono text-[11px] text-muted-foreground">
+                      {b.originals.map((orig) => (
+                        <div key={displayPath(orig, data?.configRoot, data?.displayConfigRoot)} className="truncate">
+                          {displayPath(orig, data?.configRoot, data?.displayConfigRoot)}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })
+          )}
+        </div>
+      </Panel>
+
+      {checkReport?.mergeDraft && (
+        <Notice tone="warning">
+          A merge draft was created at <code className="font-mono">{checkReport.mergeDraft}</code>.
+        </Notice>
+      )}
+    </div>
+  )
+}

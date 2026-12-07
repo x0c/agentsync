@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -62,22 +63,45 @@ func watchLoop(ctx context.Context, opts Options) error {
 	} else {
 		last = applied
 	}
-	ticker := time.NewTicker(watchPollInterval)
-	defer ticker.Stop()
+	interval := watchPollInterval
+	maxInterval := watchPollInterval * 5
+	if maxInterval < watchPollInterval {
+		maxInterval = watchPollInterval
+	}
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+	resetTimer := func(d time.Duration) {
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(d)
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			fmt.Fprintln(os.Stderr, "agentsync watch: stopped")
 			return nil
-		case <-ticker.C:
+		case <-timer.C:
 			next, err := watchSnapshotOf(cfg)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "agentsync watch: %v\n", err)
+				resetTimer(interval)
 				continue
 			}
 			if next.equal(last) {
+				if interval < maxInterval {
+					interval *= 2
+					if interval > maxInterval {
+						interval = maxInterval
+					}
+				}
+				resetTimer(interval)
 				continue
 			}
+			interval = watchPollInterval
 			stable, err := waitUntilStable(ctx, cfg, next, watchDebounce)
 			if err != nil {
 				if ctx.Err() != nil {
@@ -85,17 +109,21 @@ func watchLoop(ctx context.Context, opts Options) error {
 					return nil
 				}
 				fmt.Fprintf(os.Stderr, "agentsync watch: %v\n", err)
+				resetTimer(interval)
 				continue
 			}
 			if !stable {
+				resetTimer(interval)
 				continue
 			}
 			next, err = watchSnapshotOf(cfg)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "agentsync watch: %v\n", err)
+				resetTimer(interval)
 				continue
 			}
 			if next.equal(last) {
+				resetTimer(interval)
 				continue
 			}
 			if next.Detect != last.Detect {
@@ -106,17 +134,21 @@ func watchLoop(ctx context.Context, opts Options) error {
 						return nil
 					}
 					fmt.Fprintf(os.Stderr, "agentsync watch: %v\n", err)
+					resetTimer(interval)
 					continue
 				}
 				if !stable {
+					resetTimer(interval)
 					continue
 				}
 				next, err = watchSnapshotOf(cfg)
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "agentsync watch: %v\n", err)
+					resetTimer(interval)
 					continue
 				}
 				if next.equal(last) {
+					resetTimer(interval)
 					continue
 				}
 			}
@@ -127,9 +159,11 @@ func watchLoop(ctx context.Context, opts Options) error {
 			applied, err := watchApply(ctx, cfg, opts, last, reason)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "agentsync watch: %v\n", err)
+				resetTimer(interval)
 				continue
 			}
 			last = applied
+			resetTimer(interval)
 		}
 	}
 }
@@ -318,9 +352,43 @@ func watchDetectDirs(cfg Config) []string {
 	return detects
 }
 
+type watchFileDigest struct {
+	mtimeNS int64
+	size    int64
+	sum     [32]byte
+}
+
+var (
+	watchDigestMu    sync.Mutex
+	watchDigestCache = map[string]watchFileDigest{}
+)
+
 func addPathFingerprint(h hash.Hash, path string) error {
 	if path == "" {
 		h.Write([]byte{0})
+		return nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			watchDigestMu.Lock()
+			delete(watchDigestCache, path)
+			watchDigestMu.Unlock()
+			h.Write([]byte("missing:"))
+			h.Write([]byte(path))
+			return nil
+		}
+		return err
+	}
+	mtimeNS := info.ModTime().UnixNano()
+	size := info.Size()
+	watchDigestMu.Lock()
+	cached, ok := watchDigestCache[path]
+	watchDigestMu.Unlock()
+	if ok && cached.mtimeNS == mtimeNS && cached.size == size {
+		h.Write([]byte(path))
+		h.Write([]byte{0})
+		h.Write(cached.sum[:])
 		return nil
 	}
 	data, err := os.ReadFile(path)
@@ -332,9 +400,13 @@ func addPathFingerprint(h hash.Hash, path string) error {
 		}
 		return err
 	}
+	sum := sha256.Sum256(data)
+	watchDigestMu.Lock()
+	watchDigestCache[path] = watchFileDigest{mtimeNS: mtimeNS, size: size, sum: sum}
+	watchDigestMu.Unlock()
 	h.Write([]byte(path))
 	h.Write([]byte{0})
-	h.Write(data)
+	h.Write(sum[:])
 	return nil
 }
 
@@ -385,7 +457,7 @@ func watchShouldSkipName(name string) bool {
 		return true
 	}
 	switch name {
-	case ".DS_Store", ".git", ".stfolder", ".stversions", ".gitignore", ".stignore":
+	case ".DS_Store", ".git", ".stfolder", ".stversions", ".gitignore", ".stignore", "node_modules", "__pycache__", ".venv":
 		return true
 	default:
 		// Include hidden skill directories such as .system in the canonical fingerprint.
