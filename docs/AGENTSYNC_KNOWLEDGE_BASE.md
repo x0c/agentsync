@@ -111,6 +111,8 @@ A missing policy preserves the unfiltered behavior. Reject target keys that coll
 
 The watcher tracks canonical sources, installed instruction targets (managed copies and split Antigravity parts), policy, runtime presence, Pi selection, and the per-runtime fragment directory. Do not monitor runtime MCP output files such as `~/.claude.json`: that creates write loops. Runtime-side MCP edits are not automatically imported.
 
+To keep idle background CPU near zero (`watch.go`, updated 2026-12-05): `addPathFingerprint()` caches per-file SHA-256 digests keyed by `(mtime_ns, size)` in memory so unchanged files are not re-read on every poll; `watchLoop()` uses adaptive idle backoff (`watchPollInterval` 2s → 4s → 8s → 10s cap, snapping immediately back to `watchPollInterval` on any detected change or apply, scaling proportionally when tests override `watchPollInterval`); and `watchShouldSkipName()` skips `node_modules`, `__pycache__`, and `.venv` trees.
+
 Instruction/skill-only changes with an unchanged policy set internal `Options.SkipMCP`. Policy changes must update both skills and MCP. `SkipMCP` is not a public CLI flag.
 
 Resolve a linked canonical directory before walking it: `WalkDir` does not descend a symlink root, so an `instructions/` or `skills/` directory kept as a symlink would otherwise fingerprint only the link and miss every edit inside its target.

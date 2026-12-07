@@ -65,7 +65,7 @@ func defaultGlobalConfig() (Config, error) {
 		{Name: "copilot", Path: "~/.copilot/skills", Detect: "~/.copilot"},
 		{Name: "kimi-code", Path: "~/.kimi-code/skills", Detect: "~/.kimi-code"},
 		{Name: "antigravity", Path: "~/.gemini/config/skills", Detect: "~/.gemini/config"},
-		{Name: "antigravity-cli", Path: "~/.gemini/antigravity-cli/skills", Detect: "~/.gemini/antigravity-cli"},
+		{Name: "antigravity", Path: "~/.gemini/antigravity-cli/skills", Detect: "~/.gemini/antigravity-cli"},
 		// Open-source and independent CLI agents
 		{Name: "grok", Path: "~/.grok/skills", Detect: "~/.grok"},
 		{Name: "amp", Path: "~/.config/amp/skills", Detect: "~/.config/amp"},

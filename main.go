@@ -5,11 +5,15 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"context"
 	"os"
+	"os/signal"
+	"syscall"
 	"runtime/debug"
 	"strings"
 
 	"github.com/x0c/agentsync/internal/agentsync"
+	"github.com/x0c/agentsync/internal/webui"
 )
 
 // usageSynopsis documents the canonical source layout, including the per-tool
@@ -25,6 +29,8 @@ Usage:
   agentsync --no-watch sync once without registering the background watcher
   agentsync watch <enable|disable|status>  manage the background watcher service
   agentsync skill <install|remove|status> [flags]  manage externally owned skills
+  agentsync inspect [--runtime <name>] [--repo <path>] [--json]  inspect canonical store and runtime context
+  agentsync ui [--addr 127.0.0.1:3847] [--no-open]  start local web UI
 
 Canonical source: ~/.config/agentsync (AGENTSYNC_CONFIG_HOME overrides; %APPDATA%\agentsync on Windows)
   AGENTS.md                  rules shared by every tool
@@ -72,6 +78,12 @@ func runCLI(args []string, stderr, stdout io.Writer) int {
 	if len(args) > 0 && args[0] == "watch" {
 		return runWatchCLI(args[1:], stderr, stdout)
 	}
+	if len(args) > 0 && args[0] == "inspect" {
+		return runInspectCLI(args[1:], stderr, stdout)
+	}
+	if len(args) > 0 && args[0] == "ui" {
+		return runUICLI(args[1:], stderr, stdout)
+	}
 	opts := agentsync.Options{}
 	flags := flag.NewFlagSet("agentsync", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -86,6 +98,7 @@ func runCLI(args []string, stderr, stdout io.Writer) int {
 	flags.BoolVar(&opts.Force, "force", false, "replace conflicting files after backing them up")
 	flags.BoolVar(&opts.Watch, "watch", false, "keep running and sync when the canonical source or an installed runtime changes")
 	flags.BoolVar(&opts.NoWatch, "no-watch", false, "skip registering or starting the background watch service")
+	flags.BoolVar(&opts.JSON, "json", false, "emit structured JSON report to stdout")
 	flags.Usage = func() {
 		out := flags.Output()
 		_, _ = fmt.Fprint(out, usageSynopsis)
@@ -331,6 +344,106 @@ func runWatchCLI(args []string, stderr, stdout io.Writer) int {
 		_, _ = fmt.Fprintf(stdout, "agentsync watch (%s): %s (%s)\n", status.Platform, status.Detail, status.ServicePath)
 	} else {
 		_, _ = fmt.Fprintf(stdout, "agentsync watch (%s): %s\n", status.Platform, status.Detail)
+	}
+	return 0
+}
+
+const inspectUsage = `Inspect the canonical agentsync store, runtime status, and effective runtime context.
+
+Usage:
+  agentsync inspect [--runtime <name>] [--repo <path>] [--json]
+`
+
+func runInspectCLI(args []string, stderr, stdout io.Writer) int {
+	var opts agentsync.InspectOptions
+	fs := flag.NewFlagSet("agentsync inspect", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&opts.Runtime, "runtime", "", "compute effective context for a specific runtime (for example claude, codex, pi)")
+	fs.StringVar(&opts.Repo, "repo", "", "optional repository root whose AGENTS.md is layered into effective context")
+	fs.BoolVar(&opts.JSON, "json", false, "emit structured JSON report to stdout")
+	fs.Usage = func() {
+		_, _ = fmt.Fprint(stderr, inspectUsage)
+	}
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() != 0 {
+		return cliDiagnostic(stderr, 2, "unexpected positional arguments %q for inspect", fs.Args())
+	}
+	report, err := agentsync.Inspect(opts)
+	if err != nil {
+		return cliDiagnostic(stderr, 1, "%s", err)
+	}
+	if opts.JSON {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(report); err != nil {
+			return 1
+		}
+		return 0
+	}
+	installedCount := 0
+	for _, rt := range report.Runtimes {
+		if rt.Installed {
+			installedCount++
+		}
+	}
+	_, _ = fmt.Fprintf(stdout, "agentsync inspect\n\nConfig root: %s\nSource:      %s (%d bytes, ~%d tokens)\nRuntimes:    %d installed / %d supported\nSkills:      %d\nMCP servers: %d\nBackups:     %d\nWatch:       %s\n",
+		report.ConfigRoot, report.SourcePath, report.SourceBytes, report.SourceTokens,
+		installedCount, len(report.Runtimes), len(report.Skills), len(report.MCPServers),
+		len(report.Backups), report.Watch.Detail)
+	if report.EffectiveContext != nil {
+		eff := report.EffectiveContext
+		_, _ = fmt.Fprintf(stdout, "\nEffective context (%s):\n  Total:    ~%d tokens (global ~%d, overlay ~%d, repo ~%d, skills ~%d, mcp ~%d)\n  Skills:   %d active, %d filtered\n  MCP:      %d active, %d filtered\n",
+			eff.Runtime, eff.TotalEstimatedTokens, eff.GlobalTokens, eff.OverlayTokens, eff.RepoTokens,
+			eff.SkillsDescriptionTokens, eff.EstimatedMCPTokens,
+			len(eff.EffectiveSkills), len(eff.FilteredSkills),
+			len(eff.EffectiveMCP), len(eff.FilteredMCP))
+		for _, w := range eff.Warnings {
+			_, _ = fmt.Fprintf(stdout, "  Warning:  %s\n", w)
+		}
+	}
+	return 0
+}
+
+const uiUsage = `Start the local AgentSync Web UI server.
+
+Usage:
+  agentsync ui [--addr 127.0.0.1:3847] [--no-open]
+`
+
+func runUICLI(args []string, stderr, stdout io.Writer) int {
+	var addr string
+	var noOpen bool
+	fs := flag.NewFlagSet("agentsync ui", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&addr, "addr", "127.0.0.1:3847", "loopback listen address (host:port)")
+	fs.BoolVar(&noOpen, "no-open", false, "do not automatically open the browser")
+	fs.Usage = func() {
+		_, _ = fmt.Fprint(stderr, uiUsage)
+	}
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() != 0 {
+		return cliDiagnostic(stderr, 2, "unexpected positional arguments %q for ui", fs.Args())
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := webui.Serve(ctx, webui.ServerOptions{
+		Addr:    addr,
+		NoOpen:  noOpen,
+		Version: resolvedVersion(),
+		Stdout:  stdout,
+		Stderr:  stderr,
+	}); err != nil {
+		return cliDiagnostic(stderr, 1, "%s", err)
 	}
 	return 0
 }
