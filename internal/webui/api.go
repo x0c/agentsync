@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -43,19 +44,45 @@ func (a *apiHandler) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/events", a.handleEvents)
 }
 
+func isLoopbackHost(hostport string) bool {
+	host := strings.TrimSpace(hostport)
+	if host == "" {
+		return false
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	} else {
+		host = strings.Trim(host, "[]")
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 func (a *apiHandler) requireSameOrigin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// Guard against DNS rebinding: mutations are only accepted for loopback Host headers.
+		if !isLoopbackHost(r.Host) {
+			writeJSONError(w, http.StatusForbidden, "non-loopback host rejected")
+			return
+		}
 		origin := strings.TrimSpace(r.Header.Get("Origin"))
-		if origin != "" && !strings.EqualFold(origin, "null") {
+		if strings.EqualFold(origin, "null") {
+			writeJSONError(w, http.StatusForbidden, "null origin mutation rejected")
+			return
+		}
+		if origin != "" {
 			parsed, err := url.Parse(origin)
-			if err != nil || !strings.EqualFold(parsed.Host, r.Host) {
+			if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || !strings.EqualFold(parsed.Host, r.Host) {
 				writeJSONError(w, http.StatusForbidden, "cross-origin mutation rejected")
 				return
 			}
 			next(w, r)
 			return
 		}
-		// Null or absent Origin: fall back to Sec-Fetch-Site or same-host Referer
+		// Absent Origin (e.g. non-browser local client): validate Sec-Fetch-Site / Referer when present.
 		sfs := strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))
 		if sfs != "" {
 			if sfs != "same-origin" && sfs != "none" {
@@ -66,7 +93,7 @@ func (a *apiHandler) requireSameOrigin(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
-			if parsed, err := url.Parse(ref); err != nil || !strings.EqualFold(parsed.Host, r.Host) {
+			if parsed, err := url.Parse(ref); err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || !strings.EqualFold(parsed.Host, r.Host) {
 				writeJSONError(w, http.StatusForbidden, "cross-origin referer rejected")
 				return
 			}
@@ -225,6 +252,33 @@ func collectFiles(root, dir, category string, markdownOnly bool) []docEntry {
 	return out
 }
 
+func evalPathWithExistingAncestor(target string) (string, error) {
+	cur := target
+	var tail []string
+	for {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, tail[i])
+			}
+			return filepath.Clean(resolved), nil
+		}
+		if !os.IsNotExist(err) {
+			return "", err
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return "", err
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+	}
+}
+
+func isBlockedConfigFirstSegment(seg string) bool {
+	return strings.EqualFold(seg, "mcp.json") || strings.EqualFold(seg, "backups")
+}
+
 func resolveSafeConfigFile(rel string) (string, string, error) {
 	root, err := agentsync.ConfigRoot()
 	if err != nil {
@@ -240,19 +294,40 @@ func resolveSafeConfigFile(rel string) (string, string, error) {
 	}
 	joined := filepath.Clean(filepath.Join(cleanRoot, filepath.FromSlash(trimmed)))
 	prefix := cleanRoot + string(filepath.Separator)
-	if joined != cleanRoot && !strings.HasPrefix(joined, prefix) {
+	if joined == cleanRoot || !strings.HasPrefix(joined, prefix) {
 		return "", "", fmt.Errorf("path escapes config root")
 	}
 	normRel, err := filepath.Rel(cleanRoot, joined)
 	if err != nil {
 		return "", "", err
 	}
-	// Block reading/writing raw secrets or backups directly via docs endpoint
+	// Block reading/writing raw secrets or backups directly via docs endpoint (case-insensitive for macOS/Windows).
 	firstSeg := strings.Split(filepath.ToSlash(normRel), "/")[0]
-	if firstSeg == "mcp.json" || firstSeg == "backups" {
+	if isBlockedConfigFirstSegment(firstSeg) {
 		return "", "", fmt.Errorf("direct access to %s is not permitted via docs API", firstSeg)
 	}
-	return joined, filepath.ToSlash(normRel), nil
+	// Resolve symlinks on both root and target (or its nearest existing ancestor) to prevent symlink escape.
+	realRoot, err := evalPathWithExistingAncestor(cleanRoot)
+	if err != nil {
+		return "", "", err
+	}
+	realTarget, err := evalPathWithExistingAncestor(joined)
+	if err != nil {
+		return "", "", err
+	}
+	realPrefix := realRoot + string(filepath.Separator)
+	if realTarget == realRoot || !strings.HasPrefix(realTarget, realPrefix) {
+		return "", "", fmt.Errorf("path escapes config root via symlink")
+	}
+	realRel, err := filepath.Rel(realRoot, realTarget)
+	if err != nil {
+		return "", "", err
+	}
+	realFirstSeg := strings.Split(filepath.ToSlash(realRel), "/")[0]
+	if isBlockedConfigFirstSegment(realFirstSeg) {
+		return "", "", fmt.Errorf("direct access to %s is not permitted via docs API", realFirstSeg)
+	}
+	return realTarget, filepath.ToSlash(normRel), nil
 }
 
 func (a *apiHandler) handleReadDoc(w http.ResponseWriter, r *http.Request) {

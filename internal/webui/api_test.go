@@ -195,3 +195,72 @@ func TestDeleteSkillAndMCPAPI(t *testing.T) {
 		t.Fatalf("expected 404 for missing mcp server, got %d", missingMCPRec.Code)
 	}
 }
+
+func TestWebUISecurityHardening(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("AGENTSYNC_CONFIG_HOME", tmp)
+	if err := os.MkdirAll(filepath.Join(tmp, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "AGENTS.md"), []byte("# Global Rules\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "mcp.json"), []byte(`{"mcpServers":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Outside secret file + symlink inside config root
+	outsideDir := t.TempDir()
+	outsideSecret := filepath.Join(outsideDir, "secret.txt")
+	if err := os.WriteFile(outsideSecret, []byte("top-secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	linkOutside := filepath.Join(tmp, "docs", "escape.md")
+	if err := os.Symlink(outsideSecret, linkOutside); err != nil {
+		t.Fatalf("symlink outside: %v", err)
+	}
+	linkMCP := filepath.Join(tmp, "docs", "alias-mcp.md")
+	if err := os.Symlink(filepath.Join(tmp, "mcp.json"), linkMCP); err != nil {
+		t.Fatalf("symlink mcp: %v", err)
+	}
+
+	h := NewHandler("test-dev")
+
+	// 1. Case-insensitive sensitive files, dot root, and symlink escapes must all be rejected on GET & PUT.
+	for _, bad := range []string{"MCP.json", "Mcp.Json", "BACKUPS/snap", ".", "./", "docs/escape.md", "docs/alias-mcp.md"} {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:3847/api/docs/file?path="+bad, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("GET %q: expected 400, got %d (%s)", bad, rec.Code, rec.Body.String())
+		}
+
+		body, _ := json.Marshal(map[string]string{"path": bad, "content": "# overwrite"})
+		preq := httptest.NewRequest(http.MethodPut, "http://127.0.0.1:3847/api/docs/file", bytes.NewReader(body))
+		preq.Header.Set("Origin", "http://127.0.0.1:3847")
+		prec := httptest.NewRecorder()
+		h.ServeHTTP(prec, preq)
+		if prec.Code != http.StatusBadRequest {
+			t.Fatalf("PUT %q: expected 400, got %d (%s)", bad, prec.Code, prec.Body.String())
+		}
+	}
+
+	// 2. DNS rebinding host (matching non-loopback Origin & Host) must be rejected.
+	body, _ := json.Marshal(map[string]string{"path": "AGENTS.md", "content": "# Rebound"})
+	rebindReq := httptest.NewRequest(http.MethodPut, "http://evil.example:3847/api/docs/file", bytes.NewReader(body))
+	rebindReq.Header.Set("Origin", "http://evil.example:3847")
+	rebindRec := httptest.NewRecorder()
+	h.ServeHTTP(rebindRec, rebindReq)
+	if rebindRec.Code != http.StatusForbidden {
+		t.Fatalf("DNS rebinding PUT: expected 403, got %d (%s)", rebindRec.Code, rebindRec.Body.String())
+	}
+
+	// 3. Explicit Origin: null (e.g. sandboxed iframe) must be rejected even without Sec-Fetch-Site.
+	nullReq := httptest.NewRequest(http.MethodPut, "http://127.0.0.1:3847/api/docs/file", bytes.NewReader(body))
+	nullReq.Header.Set("Origin", "null")
+	nullRec := httptest.NewRecorder()
+	h.ServeHTTP(nullRec, nullReq)
+	if nullRec.Code != http.StatusForbidden {
+		t.Fatalf("Origin: null PUT: expected 403, got %d (%s)", nullRec.Code, nullRec.Body.String())
+	}
+}
