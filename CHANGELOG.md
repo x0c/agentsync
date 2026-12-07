@@ -10,7 +10,11 @@ the named acceptance is done.
 
 ### English
 
+- Keep the recognized LLM domain term `Skill` in English across the Chinese WebUI localization (`web/src/i18n/zh.ts`) instead of translating it into Chinese.
+
 ### 简体中文
+
+- 修正中文 WebUI 文案中的术语翻译：统一保留大模型领域通用英文术语 `Skill`，不再翻译为“技能”。
 
 ## 1.7.0
 

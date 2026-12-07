@@ -19,7 +19,7 @@ agentsync is a standalone Go CLI that aligns global agent instructions, complete
 
 ## Contribution rules
 
-- Use English for project instructions, contributor documentation, code comments, logs, errors, test diagnostics, CLI output, and generated notices. Keep `README.zh-CN.md` as a complete Chinese translation and retain the language switch in `README.md`. User-owned instructions and skill content keep their original language; agentsync does not translate them.
+- Use English for project instructions, contributor documentation, code comments, logs, errors, test diagnostics, CLI output, and generated notices. Keep `README.zh-CN.md` as a complete Chinese translation and retain the language switch in `README.md`. In Chinese UI copy (`web/src/i18n/zh.ts`) and Chinese docs (`README.zh-CN.md`), keep widely recognized LLM/agent domain terms such as `Skill` and `MCP` in English rather than translating them into Chinese. User-owned instructions and skill content keep their original language; agentsync does not translate them.
 - Keep contributor instructions usable from a standalone clone. Do not depend on a maintainer's home directory, private services, or external local documents. Do not publish credentials, personal absolute paths, private network addresses, or machine inventories.
 - Use Go 1.25 or newer. Prefer the standard library; TOML (`github.com/pelletier/go-toml/v2`) and YAML (`gopkg.in/yaml.v3`) are the existing MCP parsing exceptions. JSONC handling remains in this repository.
 - Keep command parsing in `main.go` and synchronization logic in `internal/agentsync/`. Preserve unrelated settings in mixed runtime configuration files.
