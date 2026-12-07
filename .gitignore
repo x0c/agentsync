@@ -25,5 +25,7 @@ __pycache__/
 # WebUI build artifacts
 node_modules/
 web/node_modules/
+web/playwright-report/
+web/test-results/
 internal/webui/dist/*
 !internal/webui/dist/.gitkeep

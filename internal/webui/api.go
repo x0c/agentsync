@@ -72,10 +72,19 @@ func (a *apiHandler) requireSameOrigin(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+const agentSyncUIService = "agentsync-ui"
+
+type healthResponse struct {
+	OK      bool   `json:"ok"`
+	Service string `json:"service"`
+	Version string `json:"version"`
+}
+
 func (a *apiHandler) handleHealth(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":      true,
-		"version": a.version,
+	writeJSON(w, http.StatusOK, healthResponse{
+		OK:      true,
+		Service: agentSyncUIService,
+		Version: a.version,
 	})
 }
 

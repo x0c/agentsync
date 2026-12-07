@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -163,6 +164,15 @@ func Serve(ctx context.Context, opts ServerOptions) error {
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
+		if existingURL, ok := existingAgentSyncUI(ctx, addr); ok {
+			if opts.Stdout != nil {
+				_, _ = fmt.Fprintf(opts.Stdout, "AgentSync WebUI already running at %s\n", existingURL)
+			}
+			if !opts.NoOpen {
+				_ = openBrowser(existingURL)
+			}
+			return nil
+		}
 		return fmt.Errorf("listen %s: %w", addr, err)
 	}
 	url := fmt.Sprintf("http://%s", ln.Addr().String())
@@ -195,6 +205,43 @@ func Serve(ctx context.Context, opts ServerOptions) error {
 	case err := <-errCh:
 		return err
 	}
+}
+
+func existingAgentSyncUI(ctx context.Context, addr string) (string, bool) {
+	host, port, err := net.SplitHostPort(strings.TrimSpace(addr))
+	if err != nil {
+		return "", false
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	baseURL := "http://" + net.JoinHostPort(host, port)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/api/health", nil)
+	if err != nil {
+		return "", false
+	}
+	client := &http.Client{Timeout: 750 * time.Millisecond}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return "", false
+	}
+	var health healthResponse
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 16*1024)).Decode(&health); err != nil {
+		return "", false
+	}
+	if !health.OK || health.Version == "" {
+		return "", false
+	}
+	// Older releases did not identify the service explicitly; retain support
+	// for their health response while rejecting explicit non-AgentSync services.
+	if health.Service != "" && health.Service != agentSyncUIService {
+		return "", false
+	}
+	return baseURL, true
 }
 
 func openBrowser(url string) error {

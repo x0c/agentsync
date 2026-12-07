@@ -61,6 +61,13 @@ jobs:
           npm run typecheck
           npm run build
 
+      - name: Test WebUI regressions
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+
       - name: Setup Go
         uses: actions/setup-go@v6
         with:
