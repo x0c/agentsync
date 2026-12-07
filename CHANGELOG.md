@@ -10,13 +10,29 @@ the named acceptance is done.
 
 ### English
 
+### 简体中文
+
+## 1.7.0
+
+### English
+
+- Add bilingual Chinese and English localization (`zh` / `en`) across the entire WebUI, with a topbar language switcher, `Cmd+K` / `Ctrl+K` quick toggle, browser locale detection, and `localStorage` persistence.
+- Fix `WatchServiceStatus` JSON serialization by adding camelCase struct tags so `/api/inspect` and `/api/watch` accurately report live background watcher state instead of always rendering as off in the WebUI.
+- Redesign the sidebar background watcher indicator into a direct one-click auto-sync switch card with live status subtitles, in-flight loading state, double-click protection, and synchronized state with Sync & History.
+- Add `agentsync skill <list|get|set|delete>` and `agentsync mcp <list|get|set|delete>` CLI subcommands for managing canonical skills and MCP servers, along with WebUI delete actions backed by confirmation dialogs and automatic backup snapshots.
 - Fix the Docs reader and Knowledge Graph white screen when documents have no local links: the graph API now always returns an empty edge array, and the WebUI also normalizes legacy null responses.
 - Make repeated `agentsync ui` launches reuse and open an existing healthy local UI instead of failing with `address already in use`; unrelated listeners retain the original listen error.
+- Add WebUI screenshots and `skill` / `mcp` command documentation to both `README.md` and `README.zh-CN.md`.
 
 ### 简体中文
 
+- 为 WebUI 全量新增中英双语支持（`中文` / `English`），支持顶栏语言切换器、`Cmd+K` / `Ctrl+K` 命令面板快速切换、浏览器语言自动识别与 `localStorage` 持久化。
+- 修复 `WatchServiceStatus` 结构体缺少小驼峰 JSON tag 导致 `/api/inspect` 与 `/api/watch` 返回大驼峰字段、WebUI 始终显示后台监听关闭的问题。
+- 重设计侧边栏底部后台监听状态区为可一键点击切换的「后台自动同步」开关卡片，展示实时运行状态副文、切换中加载态与防连点保护，并与「同步与历史」页保持状态联动。
+- 新增 `agentsync skill <list|get|set|delete>` 与 `agentsync mcp <list|get|set|delete>` CLI 子命令用于管理规范技能与 MCP 服务，并在 WebUI 中提供带二次确认弹窗与自动备份快照的删除功能。
 - 修复文档之间没有本地链接时 Docs 阅读器与知识图谱白屏的问题：文档关系接口始终返回空链接列表，WebUI 同时兼容旧版本返回的空值。
 - 重复执行 `agentsync ui` 时复用并打开已运行的健康本地界面，不再因 `address already in use` 启动失败；端口被无关程序占用时仍返回原始监听错误。
+- 在中英文 README 中补充 WebUI 界面截图及 `skill` / `mcp` 命令说明。
 
 ## 1.6.1
 

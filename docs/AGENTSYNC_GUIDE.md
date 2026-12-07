@@ -17,7 +17,10 @@ This guide covers commands, report states, service setup, validation, and releas
 | Restore the latest backup | `agentsync --rollback latest` | Yes |
 | Print the version | `agentsync --version` | No |
 | Replace conflicting entries after backup | `agentsync --force` | Yes |
+| List, read, write, or delete canonical skills | `agentsync skill <list\|get\|set\|delete>` | Set/delete only |
+| List, read, write, or delete canonical MCP servers | `agentsync mcp <list\|get\|set\|delete>` | Set/delete only |
 | Install, remove, or inspect externally owned skills | `agentsync skill <install\|remove\|status>` | Install/remove only |
+| Launch the embedded local Web UI | `agentsync ui [--addr 127.0.0.1:3847] [--no-open]` | Via UI actions |
 
 `main.go` maps flags into `Options`; `Run()` selects rollback, batch, repository, global, or watch execution. Synchronization reports instruction, skill, and MCP results separately. Positional arguments are unsupported and must be rejected before any write, even when followed by `--check`. Reject conflicting or inapplicable mode flags rather than silently ignoring them.
 

@@ -2,6 +2,8 @@ export interface WatchServiceStatus {
   platform: string
   installed: boolean
   running: boolean
+  disabled?: boolean
+  executable?: string
   servicePath?: string
   detail: string
 }
@@ -177,4 +179,14 @@ export interface DocGraphResponse {
   nodes: GraphNode[]
   edges: GraphEdge[]
   stats: GraphStats
+}
+
+export interface DeleteResourceResponse {
+  ok: boolean
+  action: string
+  name: string
+  backupStamp?: string
+  policyUpdated?: boolean
+  synced?: boolean
+  managedOwner?: string
 }

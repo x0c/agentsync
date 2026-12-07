@@ -275,3 +275,111 @@ func TestCLISkillLifecycleJSONAndReadOnlyStatus(t *testing.T) {
 		t.Fatal("invalid skill invocation wrote files")
 	}
 }
+
+func TestSkillAndMCPCLICRUD(t *testing.T) {
+	home := t.TempDir()
+	cfgDir := filepath.Join(home, ".config", "agentsync")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("AGENTSYNC_CONFIG_HOME", cfgDir)
+
+	skillFile := filepath.Join(t.TempDir(), "SKILL.md")
+	if err := os.WriteFile(skillFile, []byte("---\nname: alpha\ndescription: Alpha helper\n---\n# Alpha\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var stderr, stdout bytes.Buffer
+
+	// skill set --file
+	if code := runCLI([]string{"skill", "set", "alpha", "--file", skillFile, "--json"}, &stderr, &stdout); code != 0 {
+		t.Fatalf("skill set exit = %d, stderr=%s stdout=%s", code, &stderr, &stdout)
+	}
+	if !strings.Contains(stdout.String(), `"action": "create"`) {
+		t.Fatalf("unexpected skill set output: %s", stdout.String())
+	}
+
+	// skill list --json
+	stdout.Reset()
+	stderr.Reset()
+	if code := runCLI([]string{"skill", "list", "--json"}, &stderr, &stdout); code != 0 {
+		t.Fatalf("skill list exit = %d, stderr=%s", code, &stderr)
+	}
+	if !strings.Contains(stdout.String(), `"name": "alpha"`) {
+		t.Fatalf("expected alpha in skill list: %s", stdout.String())
+	}
+
+	// skill get --raw
+	stdout.Reset()
+	stderr.Reset()
+	if code := runCLI([]string{"skill", "get", "alpha", "--raw"}, &stderr, &stdout); code != 0 {
+		t.Fatalf("skill get exit = %d, stderr=%s", code, &stderr)
+	}
+	if !strings.Contains(stdout.String(), "# Alpha") {
+		t.Fatalf("unexpected raw skill output: %s", stdout.String())
+	}
+
+	// skill delete without --yes in non-TTY must exit 2 and keep skill intact.
+	stdout.Reset()
+	stderr.Reset()
+	if code := runCLI([]string{"skill", "delete", "alpha"}, &stderr, &stdout); code != 2 {
+		t.Fatalf("skill delete without --yes exit = %d, want 2 (stderr=%s)", code, &stderr)
+	}
+
+	// skill delete --yes succeeds.
+	stdout.Reset()
+	stderr.Reset()
+	if code := runCLI([]string{"skill", "delete", "alpha", "--yes", "--json"}, &stderr, &stdout); code != 0 {
+		t.Fatalf("skill delete --yes exit = %d, stderr=%s", code, &stderr)
+	}
+	if !strings.Contains(stdout.String(), `"action": "delete"`) {
+		t.Fatalf("unexpected skill delete output: %s", stdout.String())
+	}
+
+	// mcp set stdio server
+	stdout.Reset()
+	stderr.Reset()
+	if code := runCLI([]string{"mcp", "set", "gh", "--command", "npx", "--arg", "-y", "--arg", "@mcp/gh", "--env", "TOKEN=secret123", "--json"}, &stderr, &stdout); code != 0 {
+		t.Fatalf("mcp set exit = %d, stderr=%s stdout=%s", code, &stderr, &stdout)
+	}
+	if strings.Contains(stdout.String(), "secret123") {
+		t.Fatalf("mcp set leaked secret value: %s", stdout.String())
+	}
+
+	// mcp list --json
+	stdout.Reset()
+	stderr.Reset()
+	if code := runCLI([]string{"mcp", "list", "--json"}, &stderr, &stdout); code != 0 {
+		t.Fatalf("mcp list exit = %d, stderr=%s", code, &stderr)
+	}
+	if !strings.Contains(stdout.String(), `"name": "gh"`) {
+		t.Fatalf("expected gh in mcp list: %s", stdout.String())
+	}
+
+	// mcp get redacts by default and reveals with --reveal-secrets
+	stdout.Reset()
+	stderr.Reset()
+	if code := runCLI([]string{"mcp", "get", "gh", "--json"}, &stderr, &stdout); code != 0 {
+		t.Fatalf("mcp get exit = %d, stderr=%s", code, &stderr)
+	}
+	if strings.Contains(stdout.String(), "secret123") {
+		t.Fatalf("mcp get leaked secret without --reveal-secrets: %s", stdout.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := runCLI([]string{"mcp", "get", "gh", "--reveal-secrets", "--json"}, &stderr, &stdout); code != 0 {
+		t.Fatalf("mcp get --reveal-secrets exit = %d, stderr=%s", code, &stderr)
+	}
+	if !strings.Contains(stdout.String(), "secret123") {
+		t.Fatalf("mcp get --reveal-secrets omitted secret: %s", stdout.String())
+	}
+
+	// mcp delete --yes
+	stdout.Reset()
+	stderr.Reset()
+	if code := runCLI([]string{"mcp", "delete", "gh", "--yes", "--json"}, &stderr, &stdout); code != 0 {
+		t.Fatalf("mcp delete exit = %d, stderr=%s", code, &stderr)
+	}
+	if !strings.Contains(stdout.String(), `"action": "delete"`) {
+		t.Fatalf("unexpected mcp delete output: %s", stdout.String())
+	}
+}

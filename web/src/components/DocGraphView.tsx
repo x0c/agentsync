@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowRight, BookOpen, ChevronRight, Compass, FileText, F
 import { useMemo, useState } from 'react'
 import { formatBytes } from '../api/client'
 import type { DocGraphResponse, GraphNode } from '../api/types'
+import { formatDocKind, useI18n } from '../i18n'
 
 type GraphSubMode = 'architecture' | 'focus' | 'issues'
 
@@ -29,6 +30,7 @@ function humanizeDocTitle(node: GraphNode): string {
 }
 
 export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphViewProps) {
+  const { t } = useI18n()
   const [subMode, setSubMode] = useState<GraphSubMode>('architecture')
   const [selectedHubId, setSelectedHubId] = useState<string>('AGENTS.md')
   const [hubSearch, setHubSearch] = useState('')
@@ -157,7 +159,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
             }`}
           >
             <FolderTree className="h-3.5 w-3.5" />
-            <span>Hierarchy ({hubs.length} hubs)</span>
+            <span>{t('graph.mode.hierarchy', { count: hubs.length })}</span>
           </button>
           <button
             type="button"
@@ -169,7 +171,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
             }`}
           >
             <Compass className="h-3.5 w-3.5" />
-            <span>Focus Walk</span>
+            <span>{t('graph.mode.focus')}</span>
           </button>
           <button
             type="button"
@@ -181,7 +183,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
             }`}
           >
             <AlertTriangle className="h-3.5 w-3.5" />
-            <span>Health</span>
+            <span>{t('graph.mode.health')}</span>
             {issueCount > 0 && (
               <span
                 className={`rounded px-1.5 py-0.2 font-mono text-[10px] ${
@@ -195,18 +197,18 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
         </div>
 
         <div className="text-xs text-muted-foreground">
-          {graph.stats.totalDocs} docs · {graph.stats.totalEdges} links
-          {graph.stats.orphanCount > 0 ? ` · ${graph.stats.orphanCount} orphans` : ''}
-          {graph.stats.brokenCount > 0 ? ` · ${graph.stats.brokenCount} broken` : ''}
+          {t('graph.stats.base', { docs: graph.stats.totalDocs, edges: graph.stats.totalEdges })}
+          {graph.stats.orphanCount > 0 ? t('graph.stats.orphans', { count: graph.stats.orphanCount }) : ''}
+          {graph.stats.brokenCount > 0 ? t('graph.stats.broken', { count: graph.stats.brokenCount }) : ''}
         </div>
       </div>
 
-      {/* MODE 1: Expandable 3-Tier Hierarchy Map (Zero Hairball) */}
+      {/* MODE 1: Expandable 3-Tier Hierarchy Map */}
       {subMode === 'architecture' && (
         <div className="grid gap-4 lg:grid-cols-12">
           {/* Tier 1: Entry & Overlays */}
           <div className="flex flex-col gap-3 lg:col-span-3">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Entry Point</div>
+            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t('graph.entryPoint')}</div>
             {rootNode && (
               <button
                 type="button"
@@ -223,17 +225,17 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs font-semibold text-foreground">AGENTS.md</span>
                   <Badge variant="outline" className="font-mono text-[10px] font-normal">
-                    {rootNode.outDegree} links
+                    {t('graph.linksCount', { count: rootNode.outDegree })}
                   </Badge>
                 </div>
-                <p className="mt-1 text-[11px] text-muted-foreground">Global specification & routing root</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{t('graph.rootDesc')}</p>
               </button>
             )}
 
             {overlays.length > 0 && (
               <div className="mt-2 flex flex-col gap-2">
                 <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Tool Overlays ({overlays.length})
+                  {t('graph.toolOverlays', { count: overlays.length })}
                 </div>
                 {overlays.map((ov) => (
                   <button
@@ -253,7 +255,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
           {/* Tier 2: Index Hubs */}
           <div className="flex flex-col gap-2.5 lg:col-span-4">
             <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Index Hubs ({hubs.length})
+              {t('graph.indexHubs', { count: hubs.length })}
             </div>
             <div className="flex max-h-[calc(100vh-300px)] flex-col gap-2 overflow-y-auto pr-1">
               {hubs.map((hub) => {
@@ -292,7 +294,9 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
           <div className="flex flex-col gap-2.5 lg:col-span-5">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 truncate text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                {selectedHub ? `${humanizeDocTitle(selectedHub)} · ${hubChildren.length} linked` : 'Documents'}
+                {selectedHub
+                  ? t('graph.hubLinked', { title: humanizeDocTitle(selectedHub), count: hubChildren.length })
+                  : t('graph.documents')}
               </div>
               {selectedHub && (
                 <div className="flex shrink-0 items-center gap-2">
@@ -301,14 +305,14 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                     onClick={() => walkToFocus(selectedHub.id)}
                     className="text-[11px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                   >
-                    Focus
+                    {t('graph.focus')}
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenDoc(selectedHub.id)}
                     className="text-[11px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                   >
-                    Open index
+                    {t('graph.openIndex')}
                   </button>
                 </div>
               )}
@@ -319,13 +323,13 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                 <Input
                   value={hubSearch}
                   onChange={(e) => setHubSearch(e.target.value)}
-                  placeholder="Filter linked documents..."
+                  placeholder={t('graph.filterLinkedPlaceholder')}
                   className="h-7 w-full text-xs"
                 />
               </div>
               <div className="max-h-[calc(100vh-345px)] divide-y divide-border overflow-y-auto">
                 {hubChildren.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-xs text-muted-foreground">No linked documents match.</div>
+                  <div className="px-4 py-8 text-center text-xs text-muted-foreground">{t('graph.noLinkedMatch')}</div>
                 ) : (
                   hubChildren.map(({ edge, node }) => (
                     <div
@@ -349,7 +353,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                               edge.broken ? 'text-red-500' : 'text-foreground'
                             }`}
                           >
-                            {edge.broken ? `${node.id} (missing)` : humanizeDocTitle(node)}
+                            {edge.broken ? `${node.id} ${t('docs.missingTag')}` : humanizeDocTitle(node)}
                           </div>
                           <div className="truncate font-mono text-[10px] text-muted-foreground">
                             {node.id.replace(/^docs\//, '')}
@@ -360,7 +364,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                       {!edge.broken && (
                         <div className="flex shrink-0 items-center gap-1.5">
                           <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                            {node.inDegree} in · {node.outDegree} out
+                            {t('graph.inOut', { inCount: node.inDegree, outCount: node.outDegree })}
                           </span>
                           <Button
                             type="button"
@@ -369,7 +373,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                             className="h-6 px-2 text-[11px]"
                             onClick={() => walkToFocus(node.id)}
                           >
-                            Focus
+                            {t('graph.focus')}
                           </Button>
                         </div>
                       )}
@@ -388,13 +392,13 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
           {/* Search + Breadcrumb Trail */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-              {focusTrail.map((id, i) => (
-                <span key={`${id}-${i}`} className="inline-flex items-center gap-1">
-                  {i > 0 && <ChevronRight className="h-3 w-3 opacity-60" />}
+              {focusTrail.map((id, idx) => (
+                <span key={`${id}-${idx}`} className="inline-flex items-center gap-1">
+                  {idx > 0 && <ChevronRight className="h-3 w-3 opacity-50" />}
                   <button
                     type="button"
                     onClick={() => walkToFocus(id)}
-                    className={`max-w-[180px] truncate rounded px-1.5 py-0.5 font-mono text-[11px] transition-colors ${
+                    className={`rounded px-1.5 py-0.5 font-mono text-[11px] transition-colors ${
                       id === focusNode.id
                         ? 'bg-accent font-medium text-foreground'
                         : 'hover:bg-accent/60 hover:text-foreground'
@@ -410,7 +414,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
               <Input
                 value={focusSearch}
                 onChange={(e) => setFocusSearch(e.target.value)}
-                placeholder="Jump to any document..."
+                placeholder={t('graph.jumpPlaceholder')}
                 className="h-8 w-60 text-xs"
               />
               {focusSearchMatches.length > 0 && (
@@ -440,12 +444,12 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
             {/* Left: Referenced by (Backlinks) */}
             <div className="flex flex-col gap-2 lg:col-span-4">
               <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Referenced by ({focusBacklinks.length})
+                {t('docs.referencedBy', { count: focusBacklinks.length })}
               </div>
               <div className="flex max-h-[calc(100vh-330px)] flex-col gap-2 overflow-y-auto pr-1">
                 {focusBacklinks.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
-                    No other documents link here.
+                    {t('graph.noBacklinksHere')}
                   </div>
                 ) : (
                   focusBacklinks.map((src) => (
@@ -470,15 +474,15 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
 
             {/* Center: Focused Document */}
             <div className="flex flex-col gap-2 lg:col-span-4">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Current Focus</div>
+              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t('graph.currentFocus')}</div>
               <div className="rounded-xl border-2 border-foreground bg-card p-5">
                 <div className="flex items-center gap-2">
                   <Badge variant="outline" className="text-[10px] uppercase">
-                    {focusNode.kind}
+                    {formatDocKind(focusNode.kind, t)}
                   </Badge>
                   {focusNode.orphan && (
                     <Badge variant="outline" className="border-amber-500/50 text-[10px] text-amber-600 dark:text-amber-400">
-                      Orphan
+                      {t('graph.orphan')}
                     </Badge>
                   )}
                 </div>
@@ -489,11 +493,11 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
 
                 <div className="mt-4 grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs">
                   <div>
-                    <div className="text-muted-foreground">Backlinks</div>
+                    <div className="text-muted-foreground">{t('graph.backlinks')}</div>
                     <div className="mt-0.5 font-mono font-semibold">{focusNode.inDegree}</div>
                   </div>
                   <div>
-                    <div className="text-muted-foreground">Outlinks</div>
+                    <div className="text-muted-foreground">{t('graph.outlinks')}</div>
                     <div className="mt-0.5 font-mono font-semibold">{focusNode.outDegree}</div>
                   </div>
                 </div>
@@ -501,7 +505,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                 {focusNode.kind !== 'missing' && (
                   <Button className="mt-4 w-full gap-1.5" size="sm" onClick={() => onOpenDoc(focusNode.id)}>
                     <BookOpen className="h-3.5 w-3.5" />
-                    Open in Reader
+                    {t('graph.openInReader')}
                   </Button>
                 )}
               </div>
@@ -510,12 +514,12 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
             {/* Right: Links to (Outlinks) */}
             <div className="flex flex-col gap-2 lg:col-span-4">
               <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Links to ({focusOutlinks.length})
+                {t('docs.linksTo', { count: focusOutlinks.length })}
               </div>
               <div className="flex max-h-[calc(100vh-330px)] flex-col gap-2 overflow-y-auto pr-1">
                 {focusOutlinks.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
-                    This document has no outgoing internal links.
+                    {t('graph.noOutlinksHere')}
                   </div>
                 ) : (
                   focusOutlinks.map(({ edge, node }) =>
@@ -526,7 +530,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                       >
                         <div className="min-w-0">
                           <div className="truncate font-medium text-red-500">{edge.target}</div>
-                          <div className="text-[10px] text-red-500/80">Broken link · file not found</div>
+                          <div className="text-[10px] text-red-500/80">{t('graph.brokenNotFound')}</div>
                         </div>
                         <Link2Off className="h-3.5 w-3.5 shrink-0 text-red-500" />
                       </div>
@@ -560,23 +564,23 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
           {/* Broken Links */}
           <div className="overflow-hidden rounded-lg border border-border bg-card">
             <div className="border-b border-border px-4 py-3">
-              <h3 className="text-xs font-semibold text-foreground">Broken Links ({brokenEdges.length})</h3>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                Relative Markdown links pointing to files that do not exist.
-              </p>
+              <h3 className="text-xs font-semibold text-foreground">{t('graph.brokenLinksTitle', { count: brokenEdges.length })}</h3>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">{t('graph.brokenLinksDesc')}</p>
             </div>
             <div className="divide-y divide-border text-xs">
               {brokenEdges.length === 0 ? (
-                <div className="px-4 py-6 text-muted-foreground">No broken links found.</div>
+                <div className="px-4 py-6 text-muted-foreground">{t('graph.noBrokenLinks')}</div>
               ) : (
                 brokenEdges.map((e) => (
                   <div key={`${e.source}->${e.target}`} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div className="min-w-0 space-y-0.5">
                       <div className="truncate font-mono text-foreground">{e.source}</div>
-                      <div className="truncate font-mono text-[11px] text-red-500">→ {e.target} (missing)</div>
+                      <div className="truncate font-mono text-[11px] text-red-500">
+                        → {e.target} {t('docs.missingTag')}
+                      </div>
                     </div>
                     <Button type="button" size="sm" variant="outline" className="h-7 shrink-0" onClick={() => onOpenDoc(e.source)}>
-                      Fix in doc
+                      {t('graph.fixInDoc')}
                     </Button>
                   </div>
                 ))
@@ -587,14 +591,12 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
           {/* Orphan Docs */}
           <div className="overflow-hidden rounded-lg border border-border bg-card">
             <div className="border-b border-border px-4 py-3">
-              <h3 className="text-xs font-semibold text-foreground">Orphan Documents ({orphans.length})</h3>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                Documents with zero incoming links from AGENTS.md or any index.
-              </p>
+              <h3 className="text-xs font-semibold text-foreground">{t('graph.orphansTitle', { count: orphans.length })}</h3>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">{t('graph.orphansDesc')}</p>
             </div>
             <div className="divide-y divide-border text-xs">
               {orphans.length === 0 ? (
-                <div className="px-4 py-6 text-muted-foreground">Every document is reachable from the index.</div>
+                <div className="px-4 py-6 text-muted-foreground">{t('graph.noOrphans')}</div>
               ) : (
                 orphans.map((n) => (
                   <div key={n.id} className="flex items-center justify-between gap-3 px-4 py-3">
@@ -605,7 +607,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                       </div>
                     </div>
                     <Button type="button" size="sm" variant="outline" className="h-7 shrink-0" onClick={() => onOpenDoc(n.id)}>
-                      Open
+                      {t('graph.open')}
                     </Button>
                   </div>
                 ))

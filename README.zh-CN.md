@@ -68,6 +68,49 @@ agentsync
 
 修改后再运行一次 `agentsync`，也可以使用下方的自动同步。
 
+## Web 界面
+
+想直观查看每个 AI 工具启动时实际加载了多少上下文、在线浏览和编辑规则文档、按工具开关 Skills / MCP，或可视化预览变更与回滚备份，可以直接启动内置的本地 Web 界面：
+
+```sh
+agentsync ui
+```
+
+默认监听本机 `http://127.0.0.1:3847`（支持 `--addr` 自定义地址、`--no-open` 不自动打开浏览器）。100% 本地运行，支持磁盘变更实时推送（SSE）、`⌘K` / `Ctrl+K` 全局命令面板与浅色/深色主题。
+
+![AgentSync Web 界面总览 — 查看各已安装 AI 工具的启动上下文 Token 占用](docs/images/ui-overview.png)
+*总览（Overview）— 在各已安装 AI 工具间切换，直观查看实际的启动上下文 Token 构成（全局规则、单工具专属片段、Skill 索引描述与 MCP 工具 Schema）。*
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/ui-docs.png" alt="文档阅读器与实时 Markdown 编辑器" />
+      <br />
+      <strong>文档阅读与编辑</strong> — 集中浏览 <code>AGENTS.md</code>、单工具片段与知识库文档，支持阅读 / 编辑 / 分屏模式，以及目录大纲与双向链接。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/ui-docs-graph.png" alt="文档知识图谱与断链诊断" />
+      <br />
+      <strong>知识图谱与链接体检</strong> — 从 <code>AGENTS.md</code> 沿索引中心展开层级结构，支持单跳聚焦浏览，并自动发现孤立文档与断链。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/ui-skills.png" alt="Skills 列表与单工具开关抽屉" />
+      <br />
+      <strong>按工具控制 Skills</strong> — 查看每个 Skill 的启动索引 Token 开销，点击即可按工具单独开关同步范围（直接写入 <code>sync-policy.json</code>）。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/ui-mcp.png" alt="MCP 服务器矩阵与单工具过滤" />
+      <br />
+      <strong>MCP 服务器矩阵</strong> — 一览各服务器的传输方式、启动 Token 估算与按工具过滤状态，且绝不展示敏感环境变量或请求头密钥。
+    </td>
+  </tr>
+</table>
+
+![AgentSync Web 界面同步预览与快照回滚（深色模式）](docs/images/ui-sync-dark.png)
+*同步与历史（深色模式）— 在浏览器中执行 dry-run 预览、一键切换后台自动同步、展开查看每次备份快照的文件变更并一键回滚。*
+
 ## 按需使用
 
 | 需求 | 命令 |
@@ -78,6 +121,11 @@ agentsync
 | 仅单次同步，不注册后台服务 | `agentsync --no-watch` |
 | 还原最近一次备份 | `agentsync --rollback latest` |
 | 将项目的 `CLAUDE.md` 链接到 `AGENTS.md` | `agentsync --repo` |
+| 读写共享目录中的 Skill（列出、查看、写入、删除） | `agentsync skill <list\|get\|set\|delete>` |
+| 读写共享目录中的 MCP 服务（列出、查看、写入、删除） | `agentsync mcp <list\|get\|set\|delete>` |
+| 启动本地 Web 管理界面（文档、Skills、MCP、同步历史） | `agentsync ui` |
+| 启动本地 Web 界面 | `agentsync ui [--addr 127.0.0.1:3847] [--no-open]` |
+| 检查各工具实际生效上下文与 Token | `agentsync inspect [--runtime <name>] [--json]` |
 | 查看版本号 | `agentsync --version` |
 
 后台服务、批量同步仓库、按工具过滤与备份详情，见 [使用指南](docs/AGENTSYNC_GUIDE.md)。

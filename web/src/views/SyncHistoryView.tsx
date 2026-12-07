@@ -14,9 +14,12 @@ import { ChevronDown, ChevronRight, RefreshCw, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { InspectResponse, RunReport, TargetResult } from '../api/types'
+import { formatSyncStatus, formatWatchDetail, useI18n } from '../i18n'
 
 interface SyncHistoryViewProps {
   data: InspectResponse | null
+  watchBusy: boolean
+  onToggleWatch: (enable: boolean) => Promise<void>
   onRefresh: () => void
 }
 
@@ -42,7 +45,6 @@ function statusTone(status: string): 'success' | 'warning' | 'danger' | 'neutral
   }
 }
 
-
 function displayPath(rawPath: string, configRoot?: string, displayConfigRoot?: string): string {
   if (!rawPath) return rawPath
   if (configRoot && displayConfigRoot && displayConfigRoot.startsWith('~')) {
@@ -57,11 +59,11 @@ function displayPath(rawPath: string, configRoot?: string, displayConfigRoot?: s
   return rawPath.replace(/^\/(?:Users|home)\/[^/]+\//, '~/')
 }
 
-export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
+export function SyncHistoryView({ data, watchBusy, onToggleWatch, onRefresh }: SyncHistoryViewProps) {
+  const { t } = useI18n()
   const [checkReport, setCheckReport] = useState<RunReport | null>(null)
   const [checking, setChecking] = useState(true)
   const [applying, setApplying] = useState(false)
-  const [watchBusy, setWatchBusy] = useState(false)
   const [expandedBackup, setExpandedBackup] = useState<string | null>(null)
   const [showAllTargets, setShowAllTargets] = useState(false)
 
@@ -71,20 +73,20 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
       const rep = await api.syncCheck()
       setCheckReport(rep)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Preview check failed')
+      toast.error(err instanceof Error ? err.message : t('sync.checkFailed'))
     } finally {
       setChecking(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     void runCheck()
   }, [runCheck])
 
   const allResults: Array<{ group: string; item: TargetResult }> = [
-    ...(checkReport?.results ?? []).map((item) => ({ group: 'Instructions', item })),
-    ...(checkReport?.skillResults ?? []).map((item) => ({ group: 'Skills', item })),
-    ...(checkReport?.mcpResults ?? []).map((item) => ({ group: 'MCP', item })),
+    ...(checkReport?.results ?? []).map((item) => ({ group: t('sync.group.instructions'), item })),
+    ...(checkReport?.skillResults ?? []).map((item) => ({ group: t('sync.group.skills'), item })),
+    ...(checkReport?.mcpResults ?? []).map((item) => ({ group: t('sync.group.mcp'), item })),
   ]
 
   const pendingItems = allResults.filter(
@@ -95,17 +97,18 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
       !item.status.startsWith('not-installed'),
   )
   const hasConflicts = allResults.some(({ item }) => item.status === 'conflict')
+  const watchUnsupported = (data?.watch.detail || '').toLowerCase() === 'unsupported platform'
 
   const handleApply = async (force = false) => {
     if (applying) return
     setApplying(true)
     try {
       await api.syncApply(force)
-      toast.success('Sync applied')
+      toast.success(t('sync.appliedToast'))
       await runCheck()
       onRefresh()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Sync failed')
+      toast.error(err instanceof Error ? err.message : t('toast.syncFailed'))
     } finally {
       setApplying(false)
     }
@@ -114,38 +117,32 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
   const handleAdopt = async (draft: string) => {
     try {
       await api.syncAdopt(draft)
-      toast.success(`Adopted ${draft}`)
+      toast.success(t('sync.adoptedToast', { draft }))
       await runCheck()
       onRefresh()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Adopt failed')
+      toast.error(err instanceof Error ? err.message : t('sync.adoptFailed'))
     }
   }
 
   const handleRollback = async (stamp: string) => {
     try {
       await api.syncRollback(stamp)
-      toast.success(`Rolled back to ${stamp}`)
+      toast.success(t('sync.rolledBackToast', { stamp }))
       await runCheck()
       onRefresh()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Rollback failed')
+      toast.error(err instanceof Error ? err.message : t('sync.rollbackFailed'))
     }
   }
 
-  const handleToggleWatch = async (enable: boolean) => {
-    if (watchBusy) return
-    setWatchBusy(true)
-    try {
-      await api.setWatch(enable ? 'enable' : 'disable')
-      toast.success(enable ? 'Background watch enabled' : 'Background watch disabled')
-      onRefresh()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to update watch service')
-    } finally {
-      setWatchBusy(false)
-    }
-  }
+  const previewSummary = checking
+    ? t('sync.checking')
+    : pendingItems.length === 0
+      ? t('sync.upToDate')
+      : pendingItems.length === 1
+        ? t('sync.pendingOne')
+        : t('sync.pendingMany', { count: pendingItems.length })
 
   return (
     <div className="flex flex-col gap-5">
@@ -153,35 +150,29 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
       <Panel flush className="mb-0">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
           <div>
-            <h2 className="text-sm font-semibold">Sync Preview</h2>
-            <p className="text-xs text-muted-foreground">
-              {checking
-                ? 'Checking installed tools...'
-                : pendingItems.length === 0
-                  ? 'All installed tools are up to date.'
-                  : `${pendingItems.length} pending item${pendingItems.length > 1 ? 's' : ''} detected.`}
-            </p>
+            <h2 className="text-sm font-semibold">{t('sync.previewTitle')}</h2>
+            <p className="text-xs text-muted-foreground">{previewSummary}</p>
           </div>
           <div className="flex items-center gap-2">
             <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={runCheck} disabled={checking}>
               <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
-              Re-check
+              {t('sync.recheck')}
             </Button>
             {hasConflicts ? (
               <ConfirmAction
-                title="Replace conflicting files?"
-                description="Existing conflicting files will be backed up into a recoverable snapshot before being replaced."
-                confirmLabel="Backup & Apply"
+                title={t('sync.conflictTitle')}
+                description={t('sync.conflictDesc')}
+                confirmLabel={t('sync.backupAndApply')}
                 onConfirm={() => handleApply(true)}
                 trigger={
                   <LoadingButton size="sm" className="h-8" pending={applying}>
-                    Resolve & Apply
+                    {t('sync.resolveAndApply')}
                   </LoadingButton>
                 }
               />
             ) : (
               <LoadingButton size="sm" className="h-8" pending={applying} onClick={() => handleApply(false)}>
-                Apply Sync
+                {t('sync.applySync')}
               </LoadingButton>
             )}
           </div>
@@ -204,12 +195,19 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
                 </div>
                 <div className="flex shrink-0 items-center gap-2.5 text-muted-foreground">
                   {item.detail && <span className="hidden max-w-[240px] truncate md:inline">{item.detail}</span>}
-                  <StatusDot tone={statusTone(item.status)}>{item.status}</StatusDot>
+                  <StatusDot tone={statusTone(item.status)}>{formatSyncStatus(item.status, t)}</StatusDot>
                 </div>
               </div>
             ))
           ) : (() => {
             const installedTargets = allResults.filter(({ item }) => item.status !== 'skipped')
+            const toggleLabel = showAllTargets
+              ? installedTargets.length === 1
+                ? t('sync.hideTargetsOne')
+                : t('sync.hideTargetsMany', { count: installedTargets.length })
+              : installedTargets.length === 1
+                ? t('sync.showTargetsOne')
+                : t('sync.showTargetsMany', { count: installedTargets.length })
             return (
               <div>
                 <button
@@ -219,11 +217,9 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
                 >
                   <span className="flex items-center gap-2">
                     {showAllTargets ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                    <span>
-                      {showAllTargets ? 'Hide' : 'Show'} {installedTargets.length} synced target{installedTargets.length === 1 ? '' : 's'}
-                    </span>
+                    <span>{toggleLabel}</span>
                   </span>
-                  <StatusDot tone="success">All synced</StatusDot>
+                  <StatusDot tone="success">{t('sync.allSynced')}</StatusDot>
                 </button>
                 {showAllTargets && (
                   <div className="divide-y divide-border border-t border-border">
@@ -237,7 +233,7 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
                         </div>
                         <div className="flex shrink-0 items-center gap-2.5 text-muted-foreground">
                           {item.detail && <span className="hidden max-w-[240px] truncate md:inline">{item.detail}</span>}
-                          <StatusDot tone={statusTone(item.status)}>{item.status}</StatusDot>
+                          <StatusDot tone={statusTone(item.status)}>{formatSyncStatus(item.status, t)}</StatusDot>
                         </div>
                       </div>
                     ))}
@@ -253,20 +249,20 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
       {data?.mergeDrafts && data.mergeDrafts.length > 0 && (
         <Panel flush className="mb-0">
           <div className="border-b border-border px-5 py-3.5">
-            <h2 className="text-sm font-semibold">Merge Drafts ({data.mergeDrafts.length})</h2>
+            <h2 className="text-sm font-semibold">{t('sync.mergeDrafts', { count: data.mergeDrafts.length })}</h2>
           </div>
           <div className="divide-y divide-border text-xs">
             {data.mergeDrafts.map((draft) => (
               <div key={draft} className="flex items-center justify-between gap-3 px-5 py-3">
                 <span className="truncate font-mono">{displayPath(draft, data?.configRoot, data?.displayConfigRoot)}</span>
                 <ConfirmAction
-                  title="Adopt merge draft?"
-                  description={`Replace canonical AGENTS.md with ${draft}? A backup snapshot is created automatically.`}
-                  confirmLabel="Adopt"
+                  title={t('sync.adoptTitle')}
+                  description={t('sync.adoptDesc', { draft })}
+                  confirmLabel={t('sync.adopt')}
                   onConfirm={() => handleAdopt(draft)}
                   trigger={
                     <Button size="sm" variant="outline" className="h-7">
-                      Adopt
+                      {t('sync.adopt')}
                     </Button>
                   }
                 />
@@ -279,17 +275,27 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
       {/* Background Watch */}
       <Panel flush className="mb-0">
         <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-          <div>
-            <div className="text-sm font-semibold">Background Watch</div>
-            <p className="text-xs text-muted-foreground">
-              {data?.watch.detail || 'Automatically sync when canonical files change.'}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold">{t('sync.backgroundWatch')}</span>
+              <StatusDot tone={data?.watch.running ? 'success' : 'neutral'} className="text-xs">
+                {data?.watch.running ? t('watch.activeDesc') : t('watch.offDesc')}
+              </StatusDot>
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {formatWatchDetail(data?.watch, t)}
             </p>
+            {data?.watch.servicePath && (
+              <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground/80">
+                {displayPath(data.watch.servicePath, data.configRoot, data.displayConfigRoot)}
+              </p>
+            )}
           </div>
           <Switch
             checked={Boolean(data?.watch.running)}
-            disabled={watchBusy || !data}
-            aria-label="Toggle background watch"
-            onCheckedChange={handleToggleWatch}
+            disabled={watchBusy || !data || watchUnsupported}
+            aria-label={t('watch.toggleAria')}
+            onCheckedChange={(checked) => void onToggleWatch(checked)}
           />
         </div>
       </Panel>
@@ -298,13 +304,13 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
       <Panel flush className="mb-0">
         <div className="border-b border-border px-5 py-3.5">
           <h2 className="text-sm font-semibold">
-            Snapshots{' '}
+            {t('sync.snapshots')}{' '}
             <span className="font-normal text-muted-foreground">({data?.backups.length ?? 0})</span>
           </h2>
         </div>
         <div className="divide-y divide-border text-xs">
           {!data?.backups || data.backups.length === 0 ? (
-            <div className="px-5 py-6 text-muted-foreground">No backup snapshots yet.</div>
+            <div className="px-5 py-6 text-muted-foreground">{t('sync.noSnapshots')}</div>
           ) : (
             data.backups.map((b) => {
               const open = expandedBackup === b.stamp
@@ -319,20 +325,24 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
                       {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                       <span className="font-mono">{b.stamp}</span>
                       <span className="font-normal text-muted-foreground">
-                        · {b.entryCount} file{b.entryCount === 1 ? '' : 's'}
+                        {b.entryCount === 1 ? t('sync.filesOne') : t('sync.filesMany', { count: b.entryCount })}
                       </span>
                     </button>
 
                     <ConfirmAction
-                      title={`Roll back to ${b.stamp}?`}
-                      description={`This restores ${b.entryCount} backed-up file${b.entryCount === 1 ? '' : 's'} from snapshot ${b.stamp}.`}
-                      confirmLabel="Roll Back"
+                      title={t('sync.rollbackTitle', { stamp: b.stamp })}
+                      description={
+                        b.entryCount === 1
+                          ? t('sync.rollbackDescOne', { stamp: b.stamp })
+                          : t('sync.rollbackDescMany', { count: b.entryCount, stamp: b.stamp })
+                      }
+                      confirmLabel={t('sync.rollbackConfirm')}
                       destructive
                       onConfirm={() => handleRollback(b.stamp)}
                       trigger={
                         <Button type="button" variant="outline" size="sm" className="h-7 gap-1">
                           <RotateCcw className="h-3 w-3" />
-                          Rollback
+                          {t('sync.rollbackBtn')}
                         </Button>
                       }
                     />
@@ -355,7 +365,9 @@ export function SyncHistoryView({ data, onRefresh }: SyncHistoryViewProps) {
 
       {checkReport?.mergeDraft && (
         <Notice tone="warning">
-          A merge draft was created at <code className="font-mono">{checkReport.mergeDraft}</code>.
+          {t('sync.mergeDraftNoticePrefix')}
+          <code className="font-mono">{checkReport.mergeDraft}</code>
+          {t('sync.mergeDraftNoticeSuffix')}
         </Notice>
       )}
     </div>

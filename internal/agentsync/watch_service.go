@@ -20,13 +20,13 @@ const (
 
 // WatchServiceStatus describes the per-user background watcher service state.
 type WatchServiceStatus struct {
-	Platform    string
-	ServicePath string
-	Executable  string
-	Installed   bool
-	Running     bool
-	Disabled    bool
-	Detail      string
+	Platform    string `json:"platform"`
+	ServicePath string `json:"servicePath,omitempty"`
+	Executable  string `json:"executable,omitempty"`
+	Installed   bool   `json:"installed"`
+	Running     bool   `json:"running"`
+	Disabled    bool   `json:"disabled"`
+	Detail      string `json:"detail"`
 }
 
 var (
