@@ -164,16 +164,6 @@ func resolvedVersion() string {
 	return displayVersion(version, buildVersion)
 }
 
-const skillUsage = `Manage externally owned skill packages across installed AI coding tools.
-
-Usage:
-  agentsync skill install <source> --owner <id> [--skill <name>] [--check] [--json]
-  agentsync skill remove --owner <id> [--skill <name>] [--check] [--json]
-  agentsync skill status [--owner <id>] [--skill <name>] [--json]
-
-Flags may appear before or after the positional source path.
-`
-
 type multiStringFlag []string
 
 func (m *multiStringFlag) String() string {
