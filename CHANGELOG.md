@@ -8,7 +8,9 @@ the named acceptance is done.
 
 ## Unreleased
 
-## 1.6.0
+## 1.6.1
+
+These notes ship the `v1.6.0` release (never published because `TestInspectSnapshotAndEffectiveContext` missed `USERPROFILE` isolation on Windows).
 
 ### English
 
@@ -21,8 +23,11 @@ the named acceptance is done.
 - Unify `antigravity` runtime handling so both Antigravity App/IDE (`~/.gemini/config/skills`) and CLI (`~/.gemini/antigravity-cli/skills`) share the `antigravity` runtime key cleanly (retaining `antigravity-cli` as an inspect alias).
 - Reduce idle CPU usage in `agentsync --watch`: cache per-file SHA-256 digests keyed by `(mtime, size)`, back off idle polling adaptively from 2s up to 10s (snapping back immediately on changes), and skip `node_modules`, `__pycache__`, and `.venv` trees.
 - Update ecosystem link from `sesskit` to `seshkit` in both READMEs.
+- Fix Windows test isolation in `TestInspectSnapshotAndEffectiveContext` by setting `USERPROFILE` alongside `HOME`.
 
 ### 简体中文
+
+本次发布包含先以 `v1.6.0` 打标签、但因 Windows 上 `TestInspectSnapshotAndEffectiveContext` 缺少 `USERPROFILE` 隔离而未发布的全部内容：
 
 - 新增内置本地 WebUI（`agentsync ui [--addr 127.0.0.1:3847] [--no-open]`）：通过 `go:embed` 直接打进单一 Go 二进制，默认仅监听本地回环地址，100% 离线运行、零额外运行时依赖。
   - **Overview（总览）**：按已安装工具与可选项目仓库查看实际生效的启动规则、分类配色的启动上下文 Token 预算（明确区分 Skill/MCP 启动索引 Token 与 `SKILL.md` 正文大小），以及当前启用的 Skills 与 MCP 工具。
@@ -33,6 +38,7 @@ the named acceptance is done.
 - 统一 `antigravity` 运行时标识，使 Antigravity App/IDE（`~/.gemini/config/skills`）与 CLI（`~/.gemini/antigravity-cli/skills`）共用同一个 `antigravity` 策略与检查视图（同时保留 `antigravity-cli` 检查别名兼容）。
 - 优化 `agentsync --watch` 后台空载 CPU 占用：按 `(mtime, size)` 缓存文件 SHA-256 摘要、空载轮询自适应退避（2s → 10s，检测到变更立即恢复）并跳过 `node_modules`、`__pycache__` 与 `.venv` 目录。
 - 同步更新中英文 README 中的生态项目链接（`sesskit` → `seshkit`）。
+- 修复 Windows 上 `TestInspectSnapshotAndEffectiveContext` 缺少 `USERPROFILE` 环境变量隔离的问题。
 
 ## 1.5.2
 

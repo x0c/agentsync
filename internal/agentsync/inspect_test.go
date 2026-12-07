@@ -10,6 +10,7 @@ import (
 func TestInspectSnapshotAndEffectiveContext(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	cfgRoot := filepath.Join(home, ".config", "agentsync")
 	t.Setenv("AGENTSYNC_CONFIG_HOME", cfgRoot)
 
