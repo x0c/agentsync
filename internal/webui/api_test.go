@@ -65,6 +65,32 @@ func TestAPIHealthAndSecurity(t *testing.T) {
 	}
 }
 
+func TestDocGraphWithoutEdgesReturnsEmptyArray(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("AGENTSYNC_CONFIG_HOME", tmp)
+	if err := os.WriteFile(filepath.Join(tmp, "AGENTS.md"), []byte("# Root without local links\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	h := NewHandler("test-dev")
+	req := httptest.NewRequest(http.MethodGet, "/api/docs/graph", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /api/docs/graph, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp docGraphResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode graph response: %v", err)
+	}
+	if resp.Edges == nil {
+		t.Fatalf("expected an empty edge array rather than null: %s", rec.Body.String())
+	}
+	if len(resp.Edges) != 0 {
+		t.Fatalf("expected no edges, got %d", len(resp.Edges))
+	}
+}
+
 func TestDocGraph(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("AGENTSYNC_CONFIG_HOME", tmp)

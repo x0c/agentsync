@@ -86,7 +86,7 @@ func buildDocGraph(root string) (docGraphResponse, error) {
 	}
 
 	seenEdge := make(map[string]bool)
-	var edges []graphEdge
+	edges := make([]graphEdge, 0)
 
 	for _, e := range entries {
 		absPath := filepath.Join(cleanRoot, filepath.FromSlash(e.Path))

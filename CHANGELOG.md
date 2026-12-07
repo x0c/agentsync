@@ -8,6 +8,16 @@ the named acceptance is done.
 
 ## Unreleased
 
+### English
+
+- Fix the Docs reader and Knowledge Graph white screen when documents have no local links: the graph API now always returns an empty edge array, and the WebUI also normalizes legacy null responses.
+- Make repeated `agentsync ui` launches reuse and open an existing healthy local UI instead of failing with `address already in use`; unrelated listeners retain the original listen error.
+
+### 简体中文
+
+- 修复文档之间没有本地链接时 Docs 阅读器与知识图谱白屏的问题：文档关系接口始终返回空链接列表，WebUI 同时兼容旧版本返回的空值。
+- 重复执行 `agentsync ui` 时复用并打开已运行的健康本地界面，不再因 `address already in use` 启动失败；端口被无关程序占用时仍返回原始监听错误。
+
 ## 1.6.1
 
 These notes ship the `v1.6.0` release (never published because `TestInspectSnapshotAndEffectiveContext` missed `USERPROFILE` isolation on Windows).

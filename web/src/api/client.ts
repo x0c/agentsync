@@ -45,8 +45,9 @@ export const api = {
     return requestJSON<InspectResponse>(`/api/inspect${qs ? `?${qs}` : ''}`, { signal })
   },
 
-  docGraph(): Promise<DocGraphResponse> {
-    return requestJSON<DocGraphResponse>('/api/docs/graph')
+  async docGraph(): Promise<DocGraphResponse> {
+    const res = await requestJSON<DocGraphResponse>('/api/docs/graph')
+    return { ...res, nodes: res.nodes ?? [], edges: res.edges ?? [] }
   },
 
   listDocs(skill?: string): Promise<{ files: DocEntry[] }> {
