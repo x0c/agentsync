@@ -1,4 +1,5 @@
 import type {
+  DeleteResourceResponse,
   DocEntry,
   DocFileResponse,
   DocGraphResponse,
@@ -70,6 +71,18 @@ export const api = {
     return requestJSON('/api/policy', {
       method: 'PUT',
       body: JSON.stringify(policy),
+    })
+  },
+
+  deleteSkill(name: string): Promise<DeleteResourceResponse> {
+    return requestJSON<DeleteResourceResponse>(`/api/skills/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  deleteMcp(name: string): Promise<DeleteResourceResponse> {
+    return requestJSON<DeleteResourceResponse>(`/api/mcp/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
     })
   },
 

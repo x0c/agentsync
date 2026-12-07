@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { formatRuntimeName, formatTokens } from '../api/client'
 import type { InspectResponse, RuntimeInspect } from '../api/types'
 import { MarkdownPreview } from '../components/MarkdownPreview'
+import { useI18n } from '../i18n'
 
 interface OverviewViewProps {
   data: InspectResponse | null
@@ -30,6 +31,7 @@ export function OverviewView({
   onOpenDoc,
   onOpenSkillsMcp,
 }: OverviewViewProps) {
+  const { t } = useI18n()
   const [editingRepo, setEditingRepo] = useState(false)
   const [repoDraft, setRepoDraft] = useState(repoPath)
 
@@ -76,22 +78,22 @@ export function OverviewView({
 
   const segments = eff
     ? [
-        { key: 'global', label: 'Global rules', tokens: eff.globalTokens, colorClass: 'bg-blue-500 dark:bg-blue-400' },
+        { key: 'global', label: t('overview.segment.global'), tokens: eff.globalTokens, colorClass: 'bg-blue-500 dark:bg-blue-400' },
         ...(eff.overlayTokens > 0
-          ? [{ key: 'overlay', label: `${runtimeLabel}-only`, tokens: eff.overlayTokens, colorClass: 'bg-violet-500 dark:bg-violet-400' }]
+          ? [{ key: 'overlay', label: t('overview.segment.overlay', { runtime: runtimeLabel }), tokens: eff.overlayTokens, colorClass: 'bg-violet-500 dark:bg-violet-400' }]
           : []),
         ...(eff.repoTokens > 0
-          ? [{ key: 'repo', label: 'Project rules', tokens: eff.repoTokens, colorClass: 'bg-cyan-500 dark:bg-cyan-400' }]
+          ? [{ key: 'repo', label: t('overview.segment.repo'), tokens: eff.repoTokens, colorClass: 'bg-cyan-500 dark:bg-cyan-400' }]
           : []),
         {
           key: 'skills',
-          label: `${eff.effectiveSkills.length} Skills index`,
+          label: t('overview.segment.skills', { count: eff.effectiveSkills.length }),
           tokens: eff.skillsDescriptionTokens,
           colorClass: 'bg-emerald-500 dark:bg-emerald-400',
         },
         {
           key: 'mcp',
-          label: `${eff.effectiveMcp.length} MCP index`,
+          label: t('overview.segment.mcp', { count: eff.effectiveMcp.length }),
           tokens: eff.estimatedMcpTokens,
           colorClass: 'bg-amber-500 dark:bg-amber-400',
         },
@@ -107,7 +109,7 @@ export function OverviewView({
     <div className="flex flex-col gap-5">
       {/* Top Runtime Switcher + Optional Project Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Installed AI tools">
+        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={t('overview.installedToolsAria')}>
           {installedRuntimes.map((rt) => {
             const active = rt.name.toLowerCase() === selectedRuntime.toLowerCase()
             const warn = runtimeNeedsAttention(rt)
@@ -128,7 +130,7 @@ export function OverviewView({
                 {warn && (
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-amber-300' : 'bg-amber-500'}`}
-                    title="Needs attention"
+                    title={t('overview.needsAttention')}
                   />
                 )}
               </button>
@@ -148,19 +150,19 @@ export function OverviewView({
               <Input
                 value={repoDraft}
                 onChange={(e) => setRepoDraft(e.target.value)}
-                placeholder="/path/to/repo"
+                placeholder={t('overview.repoPlaceholder')}
                 className="h-8 w-56 text-xs"
                 autoFocus
               />
               <Button type="submit" size="sm" className="h-8">
-                Apply
+                {t('overview.apply')}
               </Button>
               <Button
                 type="button"
                 size="icon"
                 variant="ghost"
                 className="h-8 w-8"
-                aria-label="Cancel project filter"
+                aria-label={t('overview.cancelProjectFilter')}
                 onClick={() => {
                   setRepoDraft(repoPath)
                   setEditingRepo(false)
@@ -182,7 +184,7 @@ export function OverviewView({
                 }}
               >
                 <FolderGit2 className="h-3.5 w-3.5 text-muted-foreground" />
-                <span className="max-w-[200px] truncate">{repoPath ? repoPath : 'Global only'}</span>
+                <span className="max-w-[200px] truncate">{repoPath ? repoPath : t('overview.globalOnly')}</span>
               </Button>
               {repoPath && (
                 <Button
@@ -190,7 +192,7 @@ export function OverviewView({
                   size="icon"
                   variant="ghost"
                   className="h-8 w-8"
-                  aria-label="Clear project filter"
+                  aria-label={t('overview.clearProjectFilter')}
                   onClick={() => onChangeRepoPath('')}
                 >
                   <X className="h-3.5 w-3.5" />
@@ -206,12 +208,14 @@ export function OverviewView({
         <div className="p-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-8">
             <div className="shrink-0">
-              <div className="text-xs font-medium text-muted-foreground">Startup Context · {runtimeLabel}</div>
+              <div className="text-xs font-medium text-muted-foreground">
+                {t('overview.startupContext', { runtime: runtimeLabel })}
+              </div>
               <div className="mt-1 flex items-baseline gap-1.5">
                 <span className="text-3xl font-semibold tracking-tight tabular-nums">
                   {totalTokens.toLocaleString()}
                 </span>
-                <span className="text-sm text-muted-foreground">tokens</span>
+                <span className="text-sm text-muted-foreground">{t('overview.tokens')}</span>
               </div>
             </div>
 
@@ -225,7 +229,7 @@ export function OverviewView({
                       key={seg.key}
                       style={{ width: `${pct}%` }}
                       className={`${seg.colorClass} transition-all`}
-                      title={`${seg.label}: ~${seg.tokens.toLocaleString()} tokens`}
+                      title={t('overview.segmentTooltip', { label: seg.label, tokens: seg.tokens.toLocaleString() })}
                     />
                   )
                 })}
@@ -246,9 +250,11 @@ export function OverviewView({
               <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
-                  Skills and MCP counts reflect <strong>startup index tokens</strong> (skill frontmatter descriptions
-                  and MCP tool schemas loaded at session start), not full <code className="font-mono">SKILL.md</code>{' '}
-                  bodies.
+                  {t('overview.startupIndexNotePrefix')}
+                  <strong>{t('overview.startupIndexNoteBold')}</strong>
+                  {t('overview.startupIndexNoteMiddle')}
+                  <code className="font-mono">SKILL.md</code>
+                  {t('overview.startupIndexNoteSuffix')}
                 </span>
               </p>
             </div>
@@ -271,14 +277,14 @@ export function OverviewView({
         {/* Left: Active Instructions */}
         <Panel flush className="mb-0 flex flex-col lg:col-span-7">
           <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-            <h2 className="text-sm font-semibold">Active Instructions</h2>
+            <h2 className="text-sm font-semibold">{t('overview.activeInstructions')}</h2>
             <div className="flex items-center gap-3 text-xs">
               <button
                 type="button"
                 onClick={() => onOpenDoc('AGENTS.md')}
                 className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               >
-                Edit rules
+                {t('overview.editRules')}
               </button>
             </div>
           </div>
@@ -290,7 +296,7 @@ export function OverviewView({
                 onNavigateDoc={onOpenDoc}
               />
             ) : (
-              <p className="text-sm text-muted-foreground">No startup instructions configured yet.</p>
+              <p className="text-sm text-muted-foreground">{t('overview.noInstructions')}</p>
             )}
           </div>
         </Panel>
@@ -302,25 +308,25 @@ export function OverviewView({
             <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
               <div>
                 <h2 className="text-sm font-semibold">
-                  Active Skills{' '}
+                  {t('overview.activeSkills')}{' '}
                   <span className="font-normal text-muted-foreground">
                     ({activeSkills.length} / {data.skills.length})
                   </span>
                 </h2>
-                <p className="text-[11px] text-muted-foreground">Startup index tokens (frontmatter description)</p>
+                <p className="text-[11px] text-muted-foreground">{t('overview.skillsIndexSub')}</p>
               </div>
               <button
                 type="button"
                 onClick={() => onOpenSkillsMcp('skills')}
                 className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               >
-                Manage
+                {t('overview.manage')}
               </button>
             </div>
             <div className="max-h-[260px] divide-y divide-border overflow-y-auto">
               {activeSkills.length === 0 ? (
                 <div className="px-5 py-6 text-xs text-muted-foreground">
-                  No skills enabled for {runtimeLabel}.
+                  {t('overview.noSkillsForRuntime', { runtime: runtimeLabel })}
                 </div>
               ) : (
                 activeSkills.map((sk) => (
@@ -333,9 +339,9 @@ export function OverviewView({
                     <span className="min-w-0 truncate font-medium text-foreground">{sk.name}</span>
                     <span
                       className="shrink-0 font-mono text-muted-foreground tabular-nums"
-                      title="Startup index tokens (frontmatter description only)"
+                      title={t('overview.skillTokenTooltip')}
                     >
-                      {sk.descriptionTokens} tokens
+                      {sk.descriptionTokens} {t('overview.tokens')}
                     </span>
                   </button>
                 ))
@@ -348,13 +354,13 @@ export function OverviewView({
             <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
               <div>
                 <h2 className="text-sm font-semibold">
-                  Active MCP Tools{' '}
+                  {t('overview.activeMcp')}{' '}
                   <span className="font-normal text-muted-foreground">
                     ({activeMcp.length} / {data.mcpServers.length})
                   </span>
                 </h2>
                 <p className="text-[11px] text-muted-foreground">
-                  Estimated ~{mcpPerServer} startup index tokens / server
+                  {t('overview.mcpIndexSub', { tokens: mcpPerServer })}
                 </p>
               </div>
               <button
@@ -362,13 +368,13 @@ export function OverviewView({
                 onClick={() => onOpenSkillsMcp('mcp')}
                 className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
               >
-                Manage
+                {t('overview.manage')}
               </button>
             </div>
             <div className="max-h-[220px] divide-y divide-border overflow-y-auto">
               {activeMcp.length === 0 ? (
                 <div className="px-5 py-6 text-xs text-muted-foreground">
-                  No MCP tools enabled for {runtimeLabel}.
+                  {t('overview.noMcpForRuntime', { runtime: runtimeLabel })}
                 </div>
               ) : (
                 activeMcp.map((srv) => (

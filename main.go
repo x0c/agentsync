@@ -28,7 +28,8 @@ Usage:
   agentsync --watch    keep running in the foreground and resync on change
   agentsync --no-watch sync once without registering the background watcher
   agentsync watch <enable|disable|status>  manage the background watcher service
-  agentsync skill <install|remove|status> [flags]  manage externally owned skills
+  agentsync skill <list|get|set|delete|install|remove|status> [flags]  read/write skills
+  agentsync mcp <list|get|set|delete> [flags]  read/write canonical MCP servers
   agentsync inspect [--runtime <name>] [--repo <path>] [--json]  inspect canonical store and runtime context
   agentsync ui [--addr 127.0.0.1:3847] [--no-open]  start local web UI
 
@@ -72,8 +73,11 @@ func main() {
 }
 
 func runCLI(args []string, stderr, stdout io.Writer) int {
-	if len(args) > 0 && args[0] == "skill" {
+	if len(args) > 0 && (args[0] == "skill" || args[0] == "skills") {
 		return runSkillCLI(args[1:], stderr, stdout)
+	}
+	if len(args) > 0 && args[0] == "mcp" {
+		return runMCPCLI(args[1:], stderr, stdout)
 	}
 	if len(args) > 0 && args[0] == "watch" {
 		return runWatchCLI(args[1:], stderr, stdout)
@@ -228,14 +232,40 @@ func emitSkillReport(stdout io.Writer, report agentsync.ManagedSkillReport, json
 	return 0
 }
 
+func hasFlagName(args []string, name string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "-"+name || a == "--"+name || strings.HasPrefix(a, "-"+name+"=") || strings.HasPrefix(a, "--"+name+"=") {
+			return true
+		}
+	}
+	return false
+}
+
 func runSkillCLI(args []string, stderr, stdout io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		_, _ = fmt.Fprint(stderr, skillUsage)
+		_, _ = fmt.Fprint(stderr, skillUsageExtended)
 		return 0
 	}
 	sub := args[0]
-	if sub != "install" && sub != "remove" && sub != "status" {
-		return cliDiagnostic(stderr, 2, "unknown skill subcommand %q (expected install, remove, or status)", sub)
+	switch sub {
+	case "list", "ls":
+		return runSkillListCLI(args[1:], stderr, stdout)
+	case "get", "show", "read":
+		return runSkillGetCLI(args[1:], stderr, stdout)
+	case "set", "write", "put", "add":
+		return runSkillSetCLI(args[1:], stderr, stdout)
+	case "delete", "rm":
+		return runSkillDeleteCLI(args[1:], stderr, stdout)
+	case "remove":
+		if !hasFlagName(args[1:], "owner") && !hasFlagName(args[1:], "skill") {
+			return runSkillDeleteCLI(args[1:], stderr, stdout)
+		}
+	case "install", "status":
+	default:
+		return cliDiagnostic(stderr, 2, "unknown skill subcommand %q (expected list, get, set, delete, install, remove, or status)", sub)
 	}
 
 	rest, _ := partitionSkillArgs(args[1:], map[string]bool{
@@ -255,7 +285,7 @@ func runSkillCLI(args []string, stderr, stdout io.Writer) int {
 	}
 	fs.BoolVar(&opts.JSON, "json", false, "emit structured JSON report to stdout")
 	fs.Usage = func() {
-		_, _ = fmt.Fprint(stderr, skillUsage)
+		_, _ = fmt.Fprint(stderr, skillUsageExtended)
 	}
 
 	if err := fs.Parse(rest); err != nil {

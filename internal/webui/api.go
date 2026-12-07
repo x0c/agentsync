@@ -2,6 +2,7 @@ package webui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -32,6 +33,8 @@ func (a *apiHandler) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/docs/file", a.handleReadDoc)
 	mux.HandleFunc("PUT /api/docs/file", a.requireSameOrigin(a.handleWriteDoc))
 	mux.HandleFunc("PUT /api/policy", a.requireSameOrigin(a.handleWritePolicy))
+	mux.HandleFunc("DELETE /api/skills/{name}", a.requireSameOrigin(a.handleDeleteSkill))
+	mux.HandleFunc("DELETE /api/mcp/{name}", a.requireSameOrigin(a.handleDeleteMCP))
 	mux.HandleFunc("POST /api/sync/check", a.requireSameOrigin(a.handleSyncCheck))
 	mux.HandleFunc("POST /api/sync/apply", a.requireSameOrigin(a.handleSyncApply))
 	mux.HandleFunc("POST /api/sync/adopt", a.requireSameOrigin(a.handleSyncAdopt))
@@ -343,6 +346,48 @@ func (a *apiHandler) handleWritePolicy(w http.ResponseWriter, r *http.Request) {
 		"ok":     true,
 		"policy": policy,
 	})
+}
+
+func (a *apiHandler) handleDeleteSkill(w http.ResponseWriter, r *http.Request) {
+	rawName := r.PathValue("name")
+	name, err := agentsync.ValidateSkillName(rawName)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	report, err := agentsync.DeleteSkill(name, agentsync.SkillDeleteOptions{
+		Sync: true,
+	})
+	if err != nil {
+		if errors.Is(err, agentsync.ErrNotFound) {
+			writeJSONError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+func (a *apiHandler) handleDeleteMCP(w http.ResponseWriter, r *http.Request) {
+	rawName := r.PathValue("name")
+	name, err := agentsync.ValidateMCPServerName(rawName)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	report, err := agentsync.DeleteMCPServer(name, agentsync.MCPDeleteOptions{
+		Sync: true,
+	})
+	if err != nil {
+		if errors.Is(err, agentsync.ErrNotFound) {
+			writeJSONError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
 }
 
 func (a *apiHandler) handleSyncCheck(w http.ResponseWriter, _ *http.Request) {

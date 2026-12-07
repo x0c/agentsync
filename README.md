@@ -68,6 +68,49 @@ From then on, maintain these files in `~/.config/agentsync/` (`%USERPROFILE%\.co
 
 Run `agentsync` again after changes, or use the optional watcher below.
 
+## Web UI
+
+Inspect what each AI tool actually loads at startup, browse and edit your knowledge base, toggle skills and MCP servers per tool, and preview or roll back syncs locally in your browser:
+
+```sh
+agentsync ui
+```
+
+Opens locally on `http://127.0.0.1:3847` (`--addr` to customize, `--no-open` to skip auto-opening the browser). Runs 100% locally with live file updates, `⌘K` / `Ctrl+K` quick search, and light/dark themes.
+
+![AgentSync Web UI Overview — startup context token budget across installed AI tools](docs/images/ui-overview.png)
+*Overview — switch between installed AI tools to inspect the exact startup context budget (global rules, per-tool overlays, skill index descriptions, and MCP tool schemas).*
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/ui-docs.png" alt="Docs reader and live Markdown editor" />
+      <br />
+      <strong>Docs Reader &amp; Editor</strong> — browse <code>AGENTS.md</code>, per-tool overlays, and linked knowledge docs with Read, Edit, and Split modes plus live outline and backlinks.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/ui-docs-graph.png" alt="Document Knowledge Graph and link health diagnostics" />
+      <br />
+      <strong>Knowledge Graph &amp; Diagnostics</strong> — explore your docs hierarchy from <code>AGENTS.md</code> through index hubs, walk 1-hop links, and catch orphan or broken links.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/ui-skills.png" alt="Skills list with per-tool toggle drawer" />
+      <br />
+      <strong>Per-Tool Skills Control</strong> — inspect startup index token cost for each skill and toggle availability per runtime (writes directly to <code>sync-policy.json</code>).
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/ui-mcp.png" alt="MCP Servers matrix with per-tool exclusions" />
+      <br />
+      <strong>MCP Servers Matrix</strong> — view transports, startup token overhead, and per-tool exclusions at a glance without ever exposing secret env or header values.
+    </td>
+  </tr>
+</table>
+
+![AgentSync Web UI Sync and History in dark mode — dry-run preview, background watch, and snapshot rollback](docs/images/ui-sync-dark.png)
+*Sync &amp; History (Dark Mode) — run dry-run previews, toggle the background watcher, inspect changed files in each backup snapshot, and roll back in one click.*
+
 ## Optional commands
 
 | Need | Command |
@@ -78,7 +121,12 @@ Run `agentsync` again after changes, or use the optional watcher below.
 | Sync once without registering watcher | `agentsync --no-watch` |
 | Restore the latest backup | `agentsync --rollback latest` |
 | Link a project's `CLAUDE.md` to its `AGENTS.md` | `agentsync --repo` |
+| Read or write canonical skills (list, get, set, delete) | `agentsync skill <list\|get\|set\|delete>` |
+| Read or write canonical MCP servers (list, get, set, delete) | `agentsync mcp <list\|get\|set\|delete>` |
 | Install or remove owner-scoped skills (used by tool plugins) | `agentsync skill <install\|remove\|status>` |
+| Open the local Web UI (docs, skills, MCP, sync history) | `agentsync ui` |
+| Start the local web UI | `agentsync ui [--addr 127.0.0.1:3847] [--no-open]` |
+| Inspect effective runtime context & tokens | `agentsync inspect [--runtime <name>] [--json]` |
 | Print the version | `agentsync --version` |
 
 See the [workflow guide](docs/AGENTSYNC_GUIDE.md) for background services, batch repository sync, filters, and backup details.

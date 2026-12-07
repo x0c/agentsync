@@ -1,6 +1,7 @@
 package agentsync
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -259,5 +260,31 @@ func TestWatchOptionsRejectNoWatchWithWatch(t *testing.T) {
 	}
 	if os.Getenv("AGENTSYNC_NO_WATCH") != "" {
 		t.Fatalf("unexpected leaked env")
+	}
+}
+
+func TestWatchServiceStatusJSONKeys(t *testing.T) {
+	raw, err := json.Marshal(WatchServiceStatus{
+		Platform:    "darwin",
+		ServicePath: "/tmp/top.x0c.agentsync.plist",
+		Installed:   true,
+		Running:     true,
+		Disabled:    false,
+		Detail:      "running",
+	})
+	if err != nil {
+		t.Fatalf("marshal WatchServiceStatus: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("unmarshal WatchServiceStatus: %v", err)
+	}
+	for _, key := range []string{"platform", "servicePath", "installed", "running", "disabled", "detail"} {
+		if _, ok := got[key]; !ok {
+			t.Fatalf("expected camelCase JSON key %q in %s", key, string(raw))
+		}
+	}
+	if got["running"] != true {
+		t.Fatalf("expected running=true, got %#v", got["running"])
 	}
 }
