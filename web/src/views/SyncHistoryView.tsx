@@ -14,7 +14,7 @@ import { ChevronDown, ChevronRight, RefreshCw, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { InspectResponse, RunReport, TargetResult } from '../api/types'
-import { formatSyncStatus, formatWatchDetail, useI18n } from '../i18n'
+import { formatSyncDetail, formatSyncStatus, formatWatchDetail, useI18n } from '../i18n'
 
 interface SyncHistoryViewProps {
   data: InspectResponse | null
@@ -35,6 +35,9 @@ function statusTone(status: string): 'success' | 'warning' | 'danger' | 'neutral
     case 'would-update':
     case 'would-create':
     case 'would-link':
+    case 'missing':
+    case 'mergeable':
+    case 'replaceable':
     case 'warning':
       return 'warning'
     case 'conflict':
@@ -60,7 +63,7 @@ function displayPath(rawPath: string, configRoot?: string, displayConfigRoot?: s
 }
 
 export function SyncHistoryView({ data, watchBusy, onToggleWatch, onRefresh }: SyncHistoryViewProps) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const [checkReport, setCheckReport] = useState<RunReport | null>(null)
   const [checking, setChecking] = useState(true)
   const [applying, setApplying] = useState(false)
@@ -96,7 +99,9 @@ export function SyncHistoryView({ data, watchBusy, onToggleWatch, onRefresh }: S
       item.status !== 'unchanged' &&
       !item.status.startsWith('not-installed'),
   )
-  const hasConflicts = allResults.some(({ item }) => item.status === 'conflict')
+  const hasConflicts = allResults.some(
+    ({ item }) => item.status === 'conflict' || item.status === 'mergeable' || item.status === 'replaceable',
+  )
   const watchUnsupported = (data?.watch.detail || '').toLowerCase() === 'unsupported platform'
 
   const handleApply = async (force = false) => {
@@ -115,9 +120,10 @@ export function SyncHistoryView({ data, watchBusy, onToggleWatch, onRefresh }: S
   }
 
   const handleAdopt = async (draft: string) => {
+    const shownDraft = displayPath(draft, data?.configRoot, data?.displayConfigRoot)
     try {
       await api.syncAdopt(draft)
-      toast.success(t('sync.adoptedToast', { draft }))
+      toast.success(t('sync.adoptedToast', { draft: shownDraft }))
       await runCheck()
       onRefresh()
     } catch (err) {
@@ -163,6 +169,7 @@ export function SyncHistoryView({ data, watchBusy, onToggleWatch, onRefresh }: S
                 title={t('sync.conflictTitle')}
                 description={t('sync.conflictDesc')}
                 confirmLabel={t('sync.backupAndApply')}
+                cancelLabel={t('skillsMcp.cancel')}
                 onConfirm={() => handleApply(true)}
                 trigger={
                   <LoadingButton size="sm" className="h-8" pending={applying}>
@@ -185,20 +192,40 @@ export function SyncHistoryView({ data, watchBusy, onToggleWatch, onRefresh }: S
               <Skeleton className="h-5 w-4/5" />
             </div>
           ) : pendingItems.length > 0 ? (
-            pendingItems.map(({ group, item }, idx) => (
-              <div key={`${group}-${item.path}-${idx}`} className="flex items-center justify-between gap-4 px-5 py-2.5">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <Badge variant="outline" className="shrink-0 text-[10px] font-normal">
-                    {group}
-                  </Badge>
-                  <span className="truncate font-mono text-foreground">{displayPath(item.path, data?.configRoot, data?.displayConfigRoot)}</span>
+            pendingItems.map(({ group, item }, idx) => {
+              const shownPath = displayPath(item.path, data?.configRoot, data?.displayConfigRoot)
+              const formattedDetail = item.detail ? formatSyncDetail(item.detail, locale) : ''
+              return (
+                <div key={`${group}-${item.path}-${idx}`} className="flex items-start justify-between gap-3 px-5 py-2.5 sm:items-center">
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
+                    <Badge variant="outline" className="min-w-[76px] shrink-0 justify-center text-[10px] font-normal">
+                      {group}
+                    </Badge>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-mono text-foreground" title={shownPath}>
+                        {shownPath}
+                      </div>
+                      {formattedDetail && (
+                        <div className="mt-0.5 truncate text-[11px] text-muted-foreground md:hidden" title={formattedDetail}>
+                          {formattedDetail}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2.5 text-muted-foreground">
+                    {formattedDetail && (
+                      <span
+                        className="hidden max-w-[360px] truncate md:inline xl:max-w-[520px]"
+                        title={formattedDetail}
+                      >
+                        {formattedDetail}
+                      </span>
+                    )}
+                    <StatusDot tone={statusTone(item.status)}>{formatSyncStatus(item.status, t)}</StatusDot>
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-2.5 text-muted-foreground">
-                  {item.detail && <span className="hidden max-w-[240px] truncate md:inline">{item.detail}</span>}
-                  <StatusDot tone={statusTone(item.status)}>{formatSyncStatus(item.status, t)}</StatusDot>
-                </div>
-              </div>
-            ))
+              )
+            })
           ) : (() => {
             const installedTargets = allResults.filter(({ item }) => item.status !== 'skipped')
             const toggleLabel = showAllTargets
@@ -223,20 +250,30 @@ export function SyncHistoryView({ data, watchBusy, onToggleWatch, onRefresh }: S
                 </button>
                 {showAllTargets && (
                   <div className="divide-y divide-border border-t border-border">
-                    {installedTargets.map(({ group, item }, idx) => (
-                      <div key={`${group}-${item.path}-${idx}`} className="flex items-center justify-between gap-4 px-5 py-2.5">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <Badge variant="outline" className="shrink-0 text-[10px] font-normal">
-                            {group}
-                          </Badge>
-                          <span className="truncate font-mono text-foreground">{displayPath(item.path, data?.configRoot, data?.displayConfigRoot)}</span>
+                    {installedTargets.map(({ group, item }, idx) => {
+                      const shownPath = displayPath(item.path, data?.configRoot, data?.displayConfigRoot)
+                      const formattedDetail = item.detail ? formatSyncDetail(item.detail, locale) : ''
+                      return (
+                        <div key={`${group}-${item.path}-${idx}`} className="flex items-center justify-between gap-4 px-5 py-2.5">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <Badge variant="outline" className="min-w-[76px] shrink-0 justify-center text-[10px] font-normal">
+                              {group}
+                            </Badge>
+                            <span className="truncate font-mono text-foreground" title={shownPath}>
+                              {shownPath}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2.5 text-muted-foreground">
+                            {formattedDetail && (
+                              <span className="hidden max-w-[240px] truncate md:inline" title={formattedDetail}>
+                                {formattedDetail}
+                              </span>
+                            )}
+                            <StatusDot tone={statusTone(item.status)}>{formatSyncStatus(item.status, t)}</StatusDot>
+                          </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2.5 text-muted-foreground">
-                          {item.detail && <span className="hidden max-w-[240px] truncate md:inline">{item.detail}</span>}
-                          <StatusDot tone={statusTone(item.status)}>{formatSyncStatus(item.status, t)}</StatusDot>
-                        </div>
-                      </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
               </div>
@@ -252,22 +289,28 @@ export function SyncHistoryView({ data, watchBusy, onToggleWatch, onRefresh }: S
             <h2 className="text-sm font-semibold">{t('sync.mergeDrafts', { count: data.mergeDrafts.length })}</h2>
           </div>
           <div className="divide-y divide-border text-xs">
-            {data.mergeDrafts.map((draft) => (
-              <div key={draft} className="flex items-center justify-between gap-3 px-5 py-3">
-                <span className="truncate font-mono">{displayPath(draft, data?.configRoot, data?.displayConfigRoot)}</span>
-                <ConfirmAction
-                  title={t('sync.adoptTitle')}
-                  description={t('sync.adoptDesc', { draft })}
-                  confirmLabel={t('sync.adopt')}
-                  onConfirm={() => handleAdopt(draft)}
-                  trigger={
-                    <Button size="sm" variant="outline" className="h-7">
-                      {t('sync.adopt')}
-                    </Button>
-                  }
-                />
-              </div>
-            ))}
+            {data.mergeDrafts.map((draft) => {
+              const shownDraft = displayPath(draft, data?.configRoot, data?.displayConfigRoot)
+              return (
+                <div key={draft} className="flex items-center justify-between gap-3 px-5 py-3">
+                  <span className="min-w-0 break-all font-mono sm:truncate" title={shownDraft}>
+                    {shownDraft}
+                  </span>
+                  <ConfirmAction
+                    title={t('sync.adoptTitle')}
+                    description={t('sync.adoptDesc', { draft: shownDraft })}
+                    confirmLabel={t('sync.adopt')}
+                    cancelLabel={t('skillsMcp.cancel')}
+                    onConfirm={() => handleAdopt(draft)}
+                    trigger={
+                      <Button size="sm" variant="outline" className="h-7 shrink-0">
+                        {t('sync.adopt')}
+                      </Button>
+                    }
+                  />
+                </div>
+              )
+            })}
           </div>
         </Panel>
       )}
@@ -337,6 +380,7 @@ export function SyncHistoryView({ data, watchBusy, onToggleWatch, onRefresh }: S
                           : t('sync.rollbackDescMany', { count: b.entryCount, stamp: b.stamp })
                       }
                       confirmLabel={t('sync.rollbackConfirm')}
+                      cancelLabel={t('skillsMcp.cancel')}
                       destructive
                       onConfirm={() => handleRollback(b.stamp)}
                       trigger={

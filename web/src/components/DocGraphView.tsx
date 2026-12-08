@@ -17,9 +17,6 @@ function humanizeDocTitle(node: GraphNode): string {
   if (node.id === 'AGENTS.md') return 'AGENTS.md'
   if (node.kind === 'overlay') return node.id.replace(/^instructions\//, '')
   const raw = node.label
-    .replace(/_INDEX$/i, '')
-    .replace(/_GUIDE$/i, '')
-    .replace(/_KNOWLEDGE_BASE$/i, '')
   if (/^[A-Z0-9_]+$/.test(raw)) {
     return raw
       .split('_')
@@ -148,23 +145,25 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
     <div className="flex flex-col gap-4">
       {/* Mode bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5" role="group">
           <button
             type="button"
+            aria-pressed={subMode === 'architecture'}
             onClick={() => setSubMode('architecture')}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs transition-colors ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               subMode === 'architecture'
                 ? 'border-foreground bg-foreground font-medium text-background'
                 : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
             }`}
           >
             <FolderTree className="h-3.5 w-3.5" />
-            <span>{t('graph.mode.hierarchy', { count: hubs.length })}</span>
+            <span>{hubs.length === 1 ? t('graph.mode.hierarchyOne') : t('graph.mode.hierarchy', { count: hubs.length })}</span>
           </button>
           <button
             type="button"
+            aria-pressed={subMode === 'focus'}
             onClick={() => setSubMode('focus')}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs transition-colors ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               subMode === 'focus'
                 ? 'border-foreground bg-foreground font-medium text-background'
                 : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -175,8 +174,9 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
           </button>
           <button
             type="button"
+            aria-pressed={subMode === 'issues'}
             onClick={() => setSubMode('issues')}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs transition-colors ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               subMode === 'issues'
                 ? 'border-foreground bg-foreground font-medium text-background'
                 : 'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -186,8 +186,8 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
             <span>{t('graph.mode.health')}</span>
             {issueCount > 0 && (
               <span
-                className={`rounded px-1.5 py-0.2 font-mono text-[10px] ${
-                  subMode === 'issues' ? 'bg-background/20 text-background' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                className={`rounded px-1.5 py-0.2 font-mono text-[10px] font-medium ${
+                  subMode === 'issues' ? 'bg-background/20 text-background' : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
                 }`}
               >
                 {issueCount}
@@ -198,7 +198,11 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
 
         <div className="text-xs text-muted-foreground">
           {t('graph.stats.base', { docs: graph.stats.totalDocs, edges: graph.stats.totalEdges })}
-          {graph.stats.orphanCount > 0 ? t('graph.stats.orphans', { count: graph.stats.orphanCount }) : ''}
+          {graph.stats.orphanCount > 0
+            ? graph.stats.orphanCount === 1
+              ? t('graph.stats.orphanOne')
+              : t('graph.stats.orphans', { count: graph.stats.orphanCount })
+            : ''}
           {graph.stats.brokenCount > 0 ? t('graph.stats.broken', { count: graph.stats.brokenCount }) : ''}
         </div>
       </div>
@@ -293,7 +297,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
           {/* Tier 3: Expanded Children of Selected Hub */}
           <div className="flex flex-col gap-2.5 lg:col-span-5">
             <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0 truncate text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <div className="min-w-0 truncate text-[11px] font-medium tracking-wider text-muted-foreground">
                 {selectedHub
                   ? t('graph.hubLinked', { title: humanizeDocTitle(selectedHub), count: hubChildren.length })
                   : t('graph.documents')}
@@ -312,7 +316,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                     onClick={() => onOpenDoc(selectedHub.id)}
                     className="text-[11px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                   >
-                    {t('graph.openIndex')}
+                    {selectedHub.kind === 'index' ? t('graph.openIndex') : t('graph.open')}
                   </button>
                 </div>
               )}
@@ -343,14 +347,14 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                         className="flex min-w-0 flex-1 items-start gap-2 text-left disabled:cursor-default"
                       >
                         {edge.broken ? (
-                          <Link2Off className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-500" />
+                          <Link2Off className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
                         ) : (
                           <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                         )}
                         <div className="min-w-0">
                           <div
                             className={`truncate font-medium ${
-                              edge.broken ? 'text-red-500' : 'text-foreground'
+                              edge.broken ? 'text-red-600 dark:text-red-400' : 'text-foreground'
                             }`}
                           >
                             {edge.broken ? `${node.id} ${t('docs.missingTag')}` : humanizeDocTitle(node)}
@@ -529,10 +533,10 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                         className="flex items-center justify-between gap-2 rounded-lg border border-red-500/40 bg-red-500/5 px-3.5 py-2.5 text-xs"
                       >
                         <div className="min-w-0">
-                          <div className="truncate font-medium text-red-500">{edge.target}</div>
-                          <div className="text-[10px] text-red-500/80">{t('graph.brokenNotFound')}</div>
+                          <div className="break-all font-medium text-red-600 dark:text-red-400">{edge.target}</div>
+                          <div className="text-[10px] text-red-700 dark:text-red-300">{t('graph.brokenNotFound')}</div>
                         </div>
-                        <Link2Off className="h-3.5 w-3.5 shrink-0 text-red-500" />
+                        <Link2Off className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
                       </div>
                     ) : (
                       <button
@@ -574,9 +578,12 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                 brokenEdges.map((e) => (
                   <div key={`${e.source}->${e.target}`} className="flex items-center justify-between gap-3 px-4 py-3">
                     <div className="min-w-0 space-y-0.5">
-                      <div className="truncate font-mono text-foreground">{e.source}</div>
-                      <div className="truncate font-mono text-[11px] text-red-500">
-                        → {e.target} {t('docs.missingTag')}
+                      <div className="break-all font-mono text-foreground">{e.source}</div>
+                      <div className="flex flex-wrap items-baseline gap-x-1 font-mono text-[11px] text-red-600 dark:text-red-400">
+                        <span className="break-all">→ {e.target}</span>
+                        <span className="shrink-0 whitespace-nowrap font-sans text-[10px] font-medium">
+                          {t('docs.missingTag')}
+                        </span>
                       </div>
                     </div>
                     <Button type="button" size="sm" variant="outline" className="h-7 shrink-0" onClick={() => onOpenDoc(e.source)}>

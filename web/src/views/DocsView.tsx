@@ -1,5 +1,5 @@
 import { Button, Input, LoadingButton, Panel, Skeleton, toast } from '@x0c/ui'
-import { ArrowLeft, ArrowRight, Columns2, Eye, FileText, Network, Pencil, Save } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Columns2, Eye, FileText, Network, Pencil, Save } from 'lucide-react'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, formatBytes } from '../api/client'
 import type { DocEntry, DocGraphResponse } from '../api/types'
@@ -14,18 +14,21 @@ interface DocsViewProps {
   onSelectPath: (path: string) => void
   isDark: boolean
   onSaved?: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 type ViewMode = 'preview' | 'edit' | 'split' | 'graph'
 type RightTab = 'toc' | 'links'
 
-export function DocsView({ activePath, onSelectPath, isDark, onSaved }: DocsViewProps) {
+export function DocsView({ activePath, onSelectPath, isDark, onSaved, onDirtyChange }: DocsViewProps) {
   const { t } = useI18n()
   const [docs, setDocs] = useState<DocEntry[]>([])
   const [graph, setGraph] = useState<DocGraphResponse | null>(null)
   const [filter, setFilter] = useState('')
   const [mode, setMode] = useState<ViewMode>('preview')
   const [rightTab, setRightTab] = useState<RightTab>('toc')
+  const [mobileTreeOpen, setMobileTreeOpen] = useState(false)
+  const [mobileMetaOpen, setMobileMetaOpen] = useState(false)
   const [content, setContent] = useState('')
   const [savedContent, setSavedContent] = useState('')
   const [loading, setLoading] = useState(true)
@@ -37,6 +40,13 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved }: DocsView
 
   const currentPath = activePath || 'AGENTS.md'
   const isDirty = content !== savedContent
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+    return () => {
+      onDirtyChange?.(false)
+    }
+  }, [isDirty, onDirtyChange])
 
   const refreshGraph = useCallback(() => {
     api
@@ -87,13 +97,16 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved }: DocsView
 
   const navigateTo = useCallback(
     (nextPath: string) => {
-      if (nextPath === currentPath && mode !== 'graph') return
-      if (isDirty && !window.confirm(t('docs.discardConfirm'))) return
-      if (nextPath !== currentPath) {
-        setHistory((prev) => [...prev.slice(0, histIdx + 1), nextPath])
-        setHistIdx((i) => i + 1)
-        onSelectPath(nextPath)
+      if (nextPath === currentPath) {
+        if (mode === 'graph') setMode('preview')
+        setMobileTreeOpen(false)
+        return
       }
+      if (isDirty && !window.confirm(t('docs.discardConfirm'))) return
+      setHistory((prev) => [...prev.slice(0, histIdx + 1), nextPath])
+      setHistIdx((i) => i + 1)
+      onSelectPath(nextPath)
+      setMobileTreeOpen(false)
       if (mode === 'graph') setMode('preview')
     },
     [currentPath, histIdx, isDirty, mode, onSelectPath, t],
@@ -119,8 +132,11 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved }: DocsView
     if (saving || !isDirty) return
     setSaving(true)
     try {
-      await api.writeDoc(currentPath, content)
+      const res = await api.writeDoc(currentPath, content)
       setSavedContent(content)
+      setDocs((prev) =>
+        prev.map((d) => (d.path === currentPath ? { ...d, size: res.bytes, modTime: res.modTime } : d)),
+      )
       toast.success(t('docs.savedToast', { path: currentPath }))
       refreshGraph()
       onSaved?.()
@@ -154,7 +170,7 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved }: DocsView
     return { backlinks, outlinks }
   }, [graph, currentPath])
 
-  const showRightSidebar = mode === 'preview' && (headings.length > 1 || localLinks.backlinks.length > 0 || localLinks.outlinks.length > 0)
+  const showRightSidebar = mode === 'preview'
 
   if (mode === 'graph') {
     return (
@@ -184,51 +200,177 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved }: DocsView
     )
   }
 
+  const renderRightSidebarContent = () => (
+    <>
+      <div className="flex items-center gap-2 border-b border-border pb-1.5" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={rightTab === 'toc'}
+          onClick={() => setRightTab('toc')}
+          className={`inline-flex min-h-7 items-center rounded px-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            rightTab === 'toc' ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          {t('docs.outline')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={rightTab === 'links'}
+          onClick={() => setRightTab('links')}
+          className={`inline-flex min-h-7 items-center rounded px-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            rightTab === 'links'
+              ? 'font-semibold text-foreground'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          {t('docs.links', { count: localLinks.backlinks.length + localLinks.outlinks.length })}
+        </button>
+      </div>
+
+      {rightTab === 'toc' ? (
+        <nav className="max-h-[calc(100vh-160px)] space-y-1 overflow-y-auto border-l border-border pl-3">
+          {headings.length === 0 ? (
+            <p className="text-muted-foreground">{t('docs.noHeadings')}</p>
+          ) : (
+            headings.map((h) => (
+              <a
+                key={h.id}
+                href={`#${h.id}`}
+                className={`block truncate py-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  h.level === 2 ? 'pl-2' : h.level >= 3 ? 'pl-4' : ''
+                }`}
+              >
+                {h.text}
+              </a>
+            ))
+          )}
+        </nav>
+      ) : (
+        <div className="max-h-[calc(100vh-160px)] space-y-4 overflow-y-auto">
+          <div>
+            <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+              {t('docs.referencedBy', { count: localLinks.backlinks.length })}
+            </div>
+            {localLinks.backlinks.length === 0 ? (
+              <p className="text-[11px] text-muted-foreground">{t('docs.noBacklinks')}</p>
+            ) : (
+              <div className="space-y-1">
+                {localLinks.backlinks.map((src) => (
+                  <button
+                    key={src}
+                    type="button"
+                    onClick={() => navigateTo(src)}
+                    className="block w-full break-all text-left font-mono text-[11px] leading-snug text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    title={src}
+                  >
+                    {src.replace(/^docs\//, '')}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+              {t('docs.linksTo', { count: localLinks.outlinks.length })}
+            </div>
+            {localLinks.outlinks.length === 0 ? (
+              <p className="text-[11px] text-muted-foreground">{t('docs.noOutlinks')}</p>
+            ) : (
+              <div className="space-y-1.5">
+                {localLinks.outlinks.map((edge) =>
+                  edge.broken ? (
+                    <div
+                      key={edge.target}
+                      className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 font-mono text-[11px] leading-snug text-red-600 dark:text-red-400"
+                      title={t('docs.brokenLinkTitle', { target: edge.target })}
+                    >
+                      <span className="break-all">{edge.target.replace(/^docs\//, '')}</span>
+                      <span className="shrink-0 whitespace-nowrap font-sans text-[10px] font-medium">
+                        {t('docs.missingTag')}
+                      </span>
+                    </div>
+                  ) : (
+                    <button
+                      key={edge.target}
+                      type="button"
+                      onClick={() => navigateTo(edge.target)}
+                      className="block w-full break-all text-left font-mono text-[11px] leading-snug text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      title={edge.target}
+                    >
+                      {edge.target.replace(/^docs\//, '')}
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  )
+
   return (
     <div className="grid gap-5 lg:grid-cols-12">
-      {/* Left File Tree */}
-      <Panel flush className="mb-0 flex flex-col lg:col-span-3">
-        <div className="border-b border-border p-3">
-          <Input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={t('docs.filterPlaceholder')}
-            className="h-8 w-full text-xs"
-          />
-        </div>
-        <div className="max-h-[calc(100vh-210px)] space-y-4 overflow-y-auto p-2.5 text-xs">
-          {groupedDocs.global.length > 0 && (
-            <div>
-              <div className="px-2 pb-1 text-[11px] font-medium text-muted-foreground">{t('docs.group.global')}</div>
-              {groupedDocs.global.map((d) => (
-                <DocRow key={d.path} doc={d} active={currentPath === d.path} onSelect={navigateTo} />
-              ))}
-            </div>
-          )}
-          {groupedDocs.overlay.length > 0 && (
-            <div>
-              <div className="px-2 pb-1 text-[11px] font-medium text-muted-foreground">{t('docs.group.overlay')}</div>
-              {groupedDocs.overlay.map((d) => (
-                <DocRow key={d.path} doc={d} active={currentPath === d.path} onSelect={navigateTo} />
-              ))}
-            </div>
-          )}
-          {groupedDocs.docs.length > 0 && (
-            <div>
-              <div className="px-2 pb-1 text-[11px] font-medium text-muted-foreground">
-                {t('docs.group.knowledge', { count: groupedDocs.docs.length })}
+      {/* Left File Tree (collapsible on <lg so mobile reader starts near top) */}
+      <Panel flush className="mb-0 flex min-w-0 flex-col lg:col-span-3">
+        <button
+          type="button"
+          aria-expanded={mobileTreeOpen}
+          onClick={() => setMobileTreeOpen((v) => !v)}
+          className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5 text-left text-xs font-medium text-foreground lg:hidden"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            {mobileTreeOpen ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
+            <span className="truncate font-mono">{currentPath}</span>
+          </span>
+          <span className="shrink-0 text-[11px] text-muted-foreground">{docs.length}</span>
+        </button>
+        <div className={`${mobileTreeOpen ? 'block' : 'hidden'} lg:block`}>
+          <div className="border-b border-border p-3">
+            <Input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder={t('docs.filterPlaceholder')}
+              className="h-8 w-full text-xs"
+            />
+          </div>
+          <div className="max-h-[45vh] space-y-4 overflow-y-auto p-2.5 text-xs lg:max-h-[calc(100vh-210px)]">
+            {groupedDocs.global.length > 0 && (
+              <div>
+                <div className="px-2 pb-1 text-[11px] font-medium text-muted-foreground">{t('docs.group.global')}</div>
+                {groupedDocs.global.map((d) => (
+                  <DocRow key={d.path} doc={d} active={currentPath === d.path} onSelect={navigateTo} />
+                ))}
               </div>
-              {groupedDocs.docs.map((d) => (
-                <DocRow key={d.path} doc={d} active={currentPath === d.path} onSelect={navigateTo} />
-              ))}
-            </div>
-          )}
+            )}
+            {groupedDocs.overlay.length > 0 && (
+              <div>
+                <div className="px-2 pb-1 text-[11px] font-medium text-muted-foreground">{t('docs.group.overlay')}</div>
+                {groupedDocs.overlay.map((d) => (
+                  <DocRow key={d.path} doc={d} active={currentPath === d.path} onSelect={navigateTo} />
+                ))}
+              </div>
+            )}
+            {groupedDocs.docs.length > 0 && (
+              <div>
+                <div className="px-2 pb-1 text-[11px] font-medium text-muted-foreground">
+                  {t('docs.group.knowledge', { count: groupedDocs.docs.length })}
+                </div>
+                {groupedDocs.docs.map((d) => (
+                  <DocRow key={d.path} doc={d} active={currentPath === d.path} onSelect={navigateTo} />
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </Panel>
 
       {/* Center Reader / Editor */}
-      <div className={showRightSidebar ? 'lg:col-span-7' : 'lg:col-span-9'}>
-        <Panel flush className="mb-0 flex flex-col">
+      <div className={`min-w-0 ${showRightSidebar ? 'lg:col-span-7' : 'lg:col-span-9'}`}>
+        <Panel flush className="mb-0 flex min-w-0 flex-col">
           {/* Document Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -276,6 +418,26 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved }: DocsView
             </div>
           </div>
 
+          {/* Mobile/tablet (<lg) Outline & Links drawer */}
+          {showRightSidebar && (
+            <div className="border-b border-border lg:hidden">
+              <button
+                type="button"
+                aria-expanded={mobileMetaOpen}
+                onClick={() => setMobileMetaOpen((v) => !v)}
+                className="flex w-full items-center justify-between px-4 py-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <span className="flex items-center gap-1.5 font-medium">
+                  {mobileMetaOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                  <span>
+                    {t('docs.outline')} · {t('docs.links', { count: localLinks.backlinks.length + localLinks.outlinks.length })}
+                  </span>
+                </span>
+              </button>
+              {mobileMetaOpen && <div className="space-y-3 border-t border-border bg-muted/20 px-4 py-3 text-xs">{renderRightSidebarContent()}</div>}
+            </div>
+          )}
+
           {/* Document Body */}
           <div className="p-5">
             {loading ? (
@@ -297,10 +459,12 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved }: DocsView
               </Suspense>
             ) : (
               <div className="grid gap-4 xl:grid-cols-2">
-                <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-                  <MarkdownEditor value={content} onChange={setContent} onSave={handleSave} isDark={isDark} />
-                </Suspense>
-                <div className="max-h-[calc(100vh-220px)] overflow-y-auto rounded-lg border border-border bg-card p-5">
+                <div className="min-w-0">
+                  <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+                    <MarkdownEditor value={content} onChange={setContent} onSave={handleSave} isDark={isDark} />
+                  </Suspense>
+                </div>
+                <div className="min-w-0 max-h-[calc(100vh-220px)] overflow-y-auto rounded-lg border border-border bg-card p-5">
                   <MarkdownPreview content={content} currentPath={currentPath} onNavigateDoc={navigateTo} />
                 </div>
               </div>
@@ -311,108 +475,9 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved }: DocsView
 
       {/* Right Floating Sidebar: TOC + Local Links */}
       {showRightSidebar && (
-        <aside className="hidden lg:col-span-2 lg:block">
+        <aside className="hidden min-w-0 lg:col-span-2 lg:block">
           <div className="sticky top-16 space-y-3 text-xs">
-            <div className="flex items-center gap-3 border-b border-border pb-1.5">
-              <button
-                type="button"
-                onClick={() => setRightTab('toc')}
-                className={`text-xs transition-colors ${
-                  rightTab === 'toc' ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {t('docs.outline')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setRightTab('links')}
-                className={`text-xs transition-colors ${
-                  rightTab === 'links'
-                    ? 'font-semibold text-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {t('docs.links', { count: localLinks.backlinks.length + localLinks.outlinks.length })}
-              </button>
-            </div>
-
-            {rightTab === 'toc' ? (
-              <nav className="max-h-[calc(100vh-160px)] space-y-1 overflow-y-auto border-l border-border pl-3">
-                {headings.length === 0 ? (
-                  <p className="text-muted-foreground">{t('docs.noHeadings')}</p>
-                ) : (
-                  headings.map((h) => (
-                    <a
-                      key={h.id}
-                      href={`#${h.id}`}
-                      className={`block truncate py-0.5 text-muted-foreground transition-colors hover:text-foreground ${
-                        h.level === 2 ? 'pl-2' : h.level >= 3 ? 'pl-4' : ''
-                      }`}
-                    >
-                      {h.text}
-                    </a>
-                  ))
-                )}
-              </nav>
-            ) : (
-              <div className="max-h-[calc(100vh-160px)] space-y-4 overflow-y-auto">
-                <div>
-                  <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
-                    {t('docs.referencedBy', { count: localLinks.backlinks.length })}
-                  </div>
-                  {localLinks.backlinks.length === 0 ? (
-                    <p className="text-[11px] text-muted-foreground/70">{t('docs.noBacklinks')}</p>
-                  ) : (
-                    <div className="space-y-1">
-                      {localLinks.backlinks.map((src) => (
-                        <button
-                          key={src}
-                          type="button"
-                          onClick={() => navigateTo(src)}
-                          className="block w-full truncate text-left font-mono text-[11px] text-muted-foreground hover:text-foreground"
-                          title={src}
-                        >
-                          {src.replace(/^docs\//, '')}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
-                    {t('docs.linksTo', { count: localLinks.outlinks.length })}
-                  </div>
-                  {localLinks.outlinks.length === 0 ? (
-                    <p className="text-[11px] text-muted-foreground/70">{t('docs.noOutlinks')}</p>
-                  ) : (
-                    <div className="space-y-1">
-                      {localLinks.outlinks.map((edge) =>
-                        edge.broken ? (
-                          <div
-                            key={edge.target}
-                            className="truncate font-mono text-[11px] text-red-500"
-                            title={t('docs.brokenLinkTitle', { target: edge.target })}
-                          >
-                            {edge.target.replace(/^docs\//, '')} {t('docs.missingTag')}
-                          </div>
-                        ) : (
-                          <button
-                            key={edge.target}
-                            type="button"
-                            onClick={() => navigateTo(edge.target)}
-                            className="block w-full truncate text-left font-mono text-[11px] text-muted-foreground hover:text-foreground"
-                            title={edge.target}
-                          >
-                            {edge.target.replace(/^docs\//, '')}
-                          </button>
-                        ),
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+            {renderRightSidebarContent()}
           </div>
         </aside>
       )}
@@ -423,7 +488,7 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved }: DocsView
 function ModeSwitch({ mode, onChange }: { mode: ViewMode; onChange: (m: ViewMode) => void }) {
   const { t } = useI18n()
   return (
-    <div className="inline-flex rounded-md border border-border bg-muted/50 p-0.5">
+    <div className="inline-flex rounded-md border border-border bg-muted/50 p-0.5" role="group">
       {(
         [
           { id: 'preview', label: t('docs.mode.read'), icon: Eye },
@@ -438,8 +503,9 @@ function ModeSwitch({ mode, onChange }: { mode: ViewMode; onChange: (m: ViewMode
           <button
             key={item.id}
             type="button"
+            aria-pressed={active}
             onClick={() => onChange(item.id)}
-            className={`inline-flex h-6 items-center gap-1 rounded px-2 text-xs transition-colors ${
+            className={`inline-flex h-7 items-center gap-1 rounded px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               active ? 'bg-background font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
             }`}
           >

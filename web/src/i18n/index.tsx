@@ -1,4 +1,4 @@
-import { ZH_LABEL, zh } from './zh'
+import { ZH_LABEL, ZH_SYNC_DETAIL_RULES, zh } from './zh'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 export type Locale = 'zh' | 'en'
@@ -30,6 +30,7 @@ const en = {
   'nav.docs': 'Docs',
   'nav.skillsMcp': 'Skills & MCP',
   'nav.sync': 'Sync & History',
+  'nav.navigationAria': 'Navigation',
   'topbar.search': 'Search...',
   'topbar.openCommandPalette': 'Open command palette',
   'topbar.switchToLight': 'Switch to light theme',
@@ -38,8 +39,11 @@ const en = {
   'topbar.syncNow': 'Sync Now',
 
   // Command Palette
+  'cmd.title': 'Command Palette',
+  'cmd.placeholder': 'Jump to section or action...',
+  'cmd.empty': 'No matching actions.',
   'cmd.group.navigation': 'Navigation',
-  'cmd.group.runtimes': 'Runtimes',
+  'cmd.group.runtimes': 'Agents',
   'cmd.group.skills': 'Skills',
   'cmd.group.preferences': 'Preferences',
   'cmd.inspectRuntime': 'Inspect {runtime}',
@@ -60,20 +64,20 @@ const en = {
   'watch.enabledToast': 'Background auto-sync enabled',
   'watch.disabledToast': 'Background auto-sync disabled',
   'watch.updateFailed': 'Failed to update background watch service',
-  'watch.detail.running': 'Running — automatically syncs when canonical files change.',
+  'watch.detail.running': 'Running — automatically syncs when config files change.',
   'watch.detail.disabled': 'Disabled — run Sync Now manually or turn on auto-sync.',
   'watch.detail.notInstalled': 'Not installed — turn on to automatically sync when files change.',
   'watch.detail.installedNotRunning': 'Installed but not running — turn on to restart the watcher.',
   'watch.detail.unsupported': 'Background watch service is not supported on this platform.',
-  'watch.detail.fallback': 'Automatically sync when canonical files change.',
+  'watch.detail.fallback': 'Automatically sync when config files change.',
 
   // General Toasts & Errors
-  'toast.synced': 'Synced to installed tools',
+  'toast.synced': 'Synced to installed agents',
   'toast.syncFailed': 'Sync failed',
   'error.inspectFailed': 'Failed to inspect AgentSync state',
 
   // Overview View
-  'overview.installedToolsAria': 'Installed AI tools',
+  'overview.installedToolsAria': 'Installed agents',
   'overview.needsAttention': 'Needs attention',
   'overview.repoPlaceholder': '/path/to/repo',
   'overview.apply': 'Apply',
@@ -87,6 +91,8 @@ const en = {
   'overview.segment.repo': 'Project rules',
   'overview.segment.skills': '{count} Skills index',
   'overview.segment.mcp': '{count} MCP index',
+  'overview.segment.mcpDeferred': '{count} MCP deferred',
+  'overview.segment.mcpEager': '{count} MCP full schema',
   'overview.segmentTooltip': '{label}: ~{tokens} tokens',
   'overview.startupIndexNotePrefix': 'Skills and MCP counts reflect ',
   'overview.startupIndexNoteBold': 'startup index tokens',
@@ -100,16 +106,28 @@ const en = {
   'overview.manage': 'Manage',
   'overview.noSkillsForRuntime': 'No skills enabled for {runtime}.',
   'overview.skillTokenTooltip': 'Startup index tokens (frontmatter description only)',
-  'overview.activeMcp': 'Active MCP Tools',
-  'overview.mcpIndexSub': 'Estimated ~{tokens} startup index tokens / server',
-  'overview.noMcpForRuntime': 'No MCP tools enabled for {runtime}.',
+  'overview.activeMcp': 'Active MCP Servers',
+  'overview.mcpIndexSub': '~{tokens} startup index tokens / server',
+  'overview.noMcpForRuntime': 'No MCP servers enabled for {runtime}.',
+  'overview.mcpMeasuredAll': 'Measured {tokens} tokens total (via tools/list)',
+  'overview.mcpMeasuredPartial': 'Measured {measured} / {total} servers; others est. ~{fallback} tokens',
+  'overview.mcpProbing': 'Probing MCP tool schemas...',
+  'overview.probeMcpAria': 'Refresh MCP tool schema tokens',
+  'overview.mcpToolCountTokens': '{count} tools · {tokens} tokens',
+  'overview.mcpEstimatedTokens': '~{tokens} tokens (est.)',
+  'overview.mcpDeferredSummary': 'Deferred by default · ~{startup} startup tokens ({full} full schema)',
+  'overview.mcpEagerSummary': 'Loaded upfront · {startup} tokens total (via tools/list)',
+  'overview.mcpDeferredNote': '{runtime} defers MCP tool schemas by default (full {full} tokens load on demand via tool search). Skill counts reflect frontmatter descriptions only, not full SKILL.md bodies.',
+  'overview.mcpEagerNote': '{runtime} loads full MCP tool schemas upfront on every turn ({full} tokens). Skill counts reflect frontmatter descriptions only, not full SKILL.md bodies.',
+  'overview.mcpDeferredRow': '{count} tools · ~{deferred} tokens',
+  'overview.mcpFullHint': '(full {full})',
 
   // Docs View
   'docs.graphTitle': 'Document Knowledge Graph',
   'docs.graphSummary': '· {docs} docs · {edges} links',
   'docs.filterPlaceholder': 'Filter docs...',
   'docs.group.global': 'Global',
-  'docs.group.overlay': 'Tool-specific',
+  'docs.group.overlay': 'Agent-specific',
   'docs.group.knowledge': 'Knowledge Docs ({count})',
   'docs.back': 'Back',
   'docs.forward': 'Forward',
@@ -135,15 +153,17 @@ const en = {
 
   // Doc Graph View
   'graph.mode.hierarchy': 'Hierarchy ({count} hubs)',
+  'graph.mode.hierarchyOne': 'Hierarchy (1 hub)',
   'graph.mode.focus': 'Focus Walk',
   'graph.mode.health': 'Health',
   'graph.stats.base': '{docs} docs · {edges} links',
+  'graph.stats.orphanOne': ' · 1 orphan',
   'graph.stats.orphans': ' · {count} orphans',
   'graph.stats.broken': ' · {count} broken',
   'graph.entryPoint': 'Entry Point',
   'graph.linksCount': '{count} links',
   'graph.rootDesc': 'Global specification & routing root',
-  'graph.toolOverlays': 'Tool Overlays ({count})',
+  'graph.toolOverlays': 'Agent Overlays ({count})',
   'graph.indexHubs': 'Index Hubs ({count})',
   'graph.hubLinked': '{title} · {count} linked',
   'graph.documents': 'Documents',
@@ -180,11 +200,11 @@ const en = {
   'skillsMcp.tab.mcp': 'MCP Servers ({count})',
   'skillsMcp.filterSkills': 'Filter skills...',
   'skillsMcp.filterMcp': 'Filter MCP servers...',
-  'skillsMcp.allTools': 'All tools',
+  'skillsMcp.allTools': 'All agents',
   'skillsMcp.skillsInfo':
-    'Startup index tokens measure only the frontmatter description loaded into agent context, not the full SKILL.md body. Click a skill to manage per-tool availability, or pick a single tool above for inline toggles.',
+    'Startup index tokens measure only the frontmatter description loaded into agent context, not the full SKILL.md body. Click a skill to manage per-agent availability, or pick a single agent above for inline toggles.',
   'skillsMcp.mcpInfo':
-    'Each enabled MCP server adds roughly ~{tokens} startup index tokens for tool schema definitions. Secret env and header values are never displayed.',
+    'Startup index tokens are measured via MCP tools/list and cached locally (falling back to ~{tokens} tokens when unreachable). Secret env and header values are never displayed.',
   'skillsMcp.col.skill': 'Skill',
   'skillsMcp.col.startupIndex': 'Startup index',
   'skillsMcp.col.startupIndexSkillTitle': 'Startup frontmatter description tokens',
@@ -194,20 +214,21 @@ const en = {
   'skillsMcp.col.transport': 'Transport',
   'skillsMcp.emptySkills': 'No matching skills found.',
   'skillsMcp.emptyMcp': 'No matching MCP servers found.',
-  'skillsMcp.allToolsCount': 'All tools ({count})',
+  'skillsMcp.allToolsCount': 'All agents ({count})',
   'skillsMcp.offFor': 'Off for {list}',
   'skillsMcp.toggleAria': 'Toggle {item} for {runtime}',
+  'skillsMcp.toggleAllAria': 'Toggle {item} for all agents',
   'skillsMcp.deleteSkillAria': 'Delete skill {name}',
   'skillsMcp.deleteMcpAria': 'Delete MCP server {name}',
   'skillsMcp.deleteTitle': 'Delete {name}',
   'skillsMcp.noDescription': 'No description in frontmatter.',
   'skillsMcp.fullSkillSize': 'Full SKILL.md size',
   'skillsMcp.files': 'Files',
-  'skillsMcp.enabledPerTool': 'Enabled per tool',
+  'skillsMcp.enabledPerTool': 'Enabled per agent',
   'skillsMcp.openSkillMd': 'Open SKILL.md',
   'skillsMcp.delete': 'Delete',
   'skillsMcp.deleteServer': 'Delete server',
-  'skillsMcp.mcpSheetDesc': '{transport} · ~{tokens} estimated startup index tokens',
+  'skillsMcp.mcpSheetDesc': '{transport} · ~{tokens} startup index tokens',
   'skillsMcp.endpointRedacted': 'Endpoint (redacted)',
   'skillsMcp.command': 'Command',
   'skillsMcp.envKeysRedacted': 'Environment keys (values redacted)',
@@ -215,15 +236,17 @@ const en = {
   'skillsMcp.deleteSkillConfirmTitle': 'Delete skill "{name}"?',
   'skillsMcp.deleteMcpConfirmTitle': 'Delete MCP server "{name}"?',
   'skillsMcp.deleteSkillConfirmDesc':
-    'Removes "{name}" from your canonical skills directory and syncs installed tools. A backup snapshot will be saved automatically so you can restore it from Sync & History.',
+    'Removes "{name}" from your skills directory and syncs installed agents. A backup snapshot will be saved automatically so you can restore it from Sync & History.',
   'skillsMcp.deleteMcpConfirmDesc':
-    'Removes "{name}" from mcp.json and syncs installed tools. A backup snapshot will be saved automatically so you can restore it from Sync & History.',
+    'Removes "{name}" from mcp.json and syncs installed agents. A backup snapshot will be saved automatically so you can restore it from Sync & History.',
   'skillsMcp.managedByPrefix': 'Managed by ',
   'skillsMcp.managedBySuffix': '. Deleting removes the local copy until that owner reinstalls it.',
   'skillsMcp.cancel': 'Cancel',
   'skillsMcp.deleteSkillBtn': 'Delete skill',
   'skillsMcp.toastEnabled': 'Enabled {item} for {runtime}',
   'skillsMcp.toastDisabled': 'Disabled {item} for {runtime}',
+  'skillsMcp.toastEnabledAll': 'Enabled {item} for all agents',
+  'skillsMcp.toastDisabledAll': 'Disabled {item} for all agents',
   'skillsMcp.undo': 'Undo',
   'skillsMcp.undoFailed': 'Undo failed',
   'skillsMcp.policyUpdateFailed': 'Failed to update policy',
@@ -232,11 +255,25 @@ const en = {
   'skillsMcp.deletedMcpBackup': 'Deleted MCP server "{name}" (backup saved)',
   'skillsMcp.deletedMcp': 'Deleted MCP server "{name}"',
   'skillsMcp.deleteFailed': 'Failed to delete {name}',
+  'skillsMcp.probeAll': 'Probe schemas',
+  'skillsMcp.reprobe': 'Re-probe',
+  'skillsMcp.probing': 'Probing...',
+  'skillsMcp.toolsCount': '{count} tools',
+  'skillsMcp.estimatedTag': 'est.',
+  'skillsMcp.probeFailedTag': 'probe failed',
+  'skillsMcp.toolsCol': 'Deferred index / Tools',
+  'skillsMcp.fullSchemaCol': 'Full schema',
+  'skillsMcp.notProbed': 'Not probed',
+  'skillsMcp.includedTools': 'Exposed tools ({count})',
+  'skillsMcp.mcpSheetDescMeasured': '{transport} · {count} tools · {tokens} measured startup index tokens',
+  'skillsMcp.probeDoneToast': 'Updated MCP schema tokens ({measured} / {total} measured)',
+  'skillsMcp.probeSingleDoneToast': 'Measured {name}: {count} tools ({tokens} tokens)',
+  'skillsMcp.probeFailedToast': 'MCP probe failed',
 
   // Sync & History View
   'sync.previewTitle': 'Sync Preview',
-  'sync.checking': 'Checking installed tools...',
-  'sync.upToDate': 'All installed tools are up to date.',
+  'sync.checking': 'Checking installed agents...',
+  'sync.upToDate': 'All installed agents are up to date.',
   'sync.pendingOne': '1 pending item detected.',
   'sync.pendingMany': '{count} pending items detected.',
   'sync.recheck': 'Re-check',
@@ -255,9 +292,9 @@ const en = {
   'sync.allSynced': 'All synced',
   'sync.mergeDrafts': 'Merge Drafts ({count})',
   'sync.adoptTitle': 'Adopt merge draft?',
-  'sync.adoptDesc': 'Replace canonical AGENTS.md with {draft}? A backup snapshot is created automatically.',
+  'sync.adoptDesc': 'Replace AGENTS.md with {draft}? A backup snapshot is created automatically.',
   'sync.adopt': 'Adopt',
-  'sync.backgroundWatch': 'Background Watch',
+  'sync.backgroundWatch': 'Auto-sync',
   'sync.snapshots': 'Snapshots',
   'sync.noSnapshots': 'No backup snapshots yet.',
   'sync.filesOne': '· 1 file',
@@ -289,6 +326,9 @@ const en = {
   'sync.status.error': 'error',
   'sync.status.skipped': 'skipped',
   'sync.status.unchanged': 'unchanged',
+  'sync.status.missing': 'missing',
+  'sync.status.mergeable': 'mergeable',
+  'sync.status.replaceable': 'replaceable',
 } as const
 
 export type MessageKey = keyof typeof en
@@ -373,6 +413,15 @@ export function formatSyncStatus(status: string, t: TranslateFn): string {
     return t(key)
   }
   return status
+}
+
+export function formatSyncDetail(detail: string, locale: Locale): string {
+  if (!detail || locale !== 'zh') return detail
+  let out = detail
+  for (const [pattern, replacement] of ZH_SYNC_DETAIL_RULES) {
+    out = out.replace(pattern, replacement)
+  }
+  return out
 }
 
 export function formatDocKind(kind: string, t: TranslateFn): string {

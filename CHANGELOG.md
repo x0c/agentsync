@@ -10,11 +10,33 @@ the named acceptance is done.
 
 ### English
 
+### 简体中文
+
+## 1.8.0
+
+### English
+
+- Add live MCP tool schema probing (`POST /api/mcp/probe` and local probe cache) across stdio, Streamable HTTP, and SSE MCP servers, distinguishing deferred vs. eager startup token budgets in Overview and displaying exposed tools and per-tool token counts in the Skills & MCP inspector.
+- Adopt the unified AgentSync squircle brand icon across the WebUI topbar, favicons, and READMEs.
+- Harden WebUI security by blocking case-insensitive and symlink file escapes, DNS rebinding, and `null` Origin requests, and upgrade `@x0c/ui` to `v0.5.2`.
 - Keep the recognized LLM domain term `Skill` in English across the Chinese WebUI localization (`web/src/i18n/zh.ts`) instead of translating it into Chinese.
+- Fix WebUI interaction, accessibility, and localization issues uncovered by full-surface E2E testing:
+  - Fix global `Cmd+K` / `Ctrl+K` shortcut double-toggling `CommandPalette`, and expose a compact mobile topbar search button.
+  - Guard top-level tab switches when `DocsView` has unsaved changes, add collapsible mobile file tree and Outline/Links drawers, prevent broken link truncation, preserve distinct `DocGraphView` titles, and strip internal `<!-- agentsync:... -->` overlay comments in `MarkdownPreview`.
+  - Fix Skills & MCP table overflow on `768px–1024px` viewports, eliminate stale-closure races in consecutive Toast `Undo` actions, keep keyboard access to Inspector Sheets in single-runtime mode, pin Sheet headers/footers on short viewports, and prevent touch-tablet delete button hiding.
+  - Activate the `Resolve & Apply` confirmation gate for `mergeable` and `replaceable` sync targets, map pending statuses to warning tones, normalize `~/` paths in Adopt dialogs/toasts, align group badges, and complete Chinese translations for confirmation dialogs and sync details.
 
 ### 简体中文
 
+- 新增实时 MCP 工具 Schema 探测（`POST /api/mcp/probe` 与本地探测缓存），支持 stdio、Streamable HTTP 与 SSE 协议的 MCP 服务；在总览页区分延迟加载与即时加载的启动 Token 预算，并在 Skill 与 MCP 详情抽屉中展示暴露工具及单工具 Token 占比。
+- 在 WebUI 顶栏、网站图标与中英文 README 中统一启用新版 AgentSync 品牌图标。
+- 加固 WebUI 本地服务安全边界，拦截大小写/符号链接越界读取、DNS 重绑定与 `null` Origin 请求，并将 `@x0c/ui` 升级至 `v0.5.2`。
 - 修正中文 WebUI 文案中的术语翻译：统一保留大模型领域通用英文术语 `Skill`，不再翻译为“技能”。
+- 全面修复端到端测试发现的 WebUI 交互、无障碍与本地化问题：
+  - 修复全局 `Cmd+K` / `Ctrl+K` 快捷键双触发导致命令面板无法打开的问题，并为移动端顶栏补充命令面板入口按钮。
+  - 为 Docs 顶层 Tab 切换补齐未保存编辑守卫，为移动端提供可折叠文件树与大纲/链接抽屉，修复断链截断与图谱卡片标题撞名，并在指令预览中过滤内部 `<!-- agentsync:... -->` 注释标记。
+  - 修复 `768px–1024px` 视口下 Skill 与 MCP 表格溢出裁切，修复连续切换策略后 Toast 撤销的闭包陈旧竞态，保障单 Agent 筛选下的键盘可访问性、矮视口 Sheet 头尾固定以及触控平板删除按钮可见性。
+  - 将 `mergeable` 与 `replaceable` 待同步项纳入「解决并应用」二次确认门禁，修复待同步状态点配色，统一采纳弹窗与提示中的 `~/` 脱敏路径、对齐分组徽标，并补齐中文确认弹窗与同步详情翻译。
 
 ## 1.7.0
 

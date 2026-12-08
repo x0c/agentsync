@@ -1,6 +1,19 @@
 import { markdown } from '@codemirror/lang-markdown'
+import { EditorView } from '@codemirror/view'
 import CodeMirror from '@uiw/react-codemirror'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
+
+const darkContrastTheme = EditorView.theme(
+  {
+    '.cm-gutters': {
+      color: '#a1a1aa',
+    },
+    '.cm-activeLineGutter': {
+      color: '#e4e4e7',
+    },
+  },
+  { dark: true },
+)
 
 interface MarkdownEditorProps {
   value: string
@@ -29,13 +42,18 @@ export default function MarkdownEditor({
     return () => window.removeEventListener('keydown', handler)
   }, [onSave])
 
+  const extensions = useMemo(
+    () => (isDark ? [markdown(), EditorView.lineWrapping, darkContrastTheme] : [markdown(), EditorView.lineWrapping]),
+    [isDark],
+  )
+
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-card">
       <CodeMirror
         value={value}
         height={height}
         theme={isDark ? 'dark' : 'light'}
-        extensions={[markdown()]}
+        extensions={extensions}
         onChange={onChange}
         basicSetup={{
           lineNumbers: true,

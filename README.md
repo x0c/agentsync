@@ -1,5 +1,9 @@
 **Languages:** English | [简体中文](README.zh-CN.md)
 
+<p>
+  <img src="docs/images/icon.png" alt="AgentSync icon" width="72" height="72" />
+</p>
+
 # agentsync
 
 **One command to share rules, skills, and MCP configs across your AI tools.**

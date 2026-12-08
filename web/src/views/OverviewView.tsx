@@ -1,5 +1,5 @@
 import { Button, Input, Notice, Panel, Skeleton } from '@x0c/ui'
-import { FolderGit2, Info, X } from 'lucide-react'
+import { FolderGit2, Info, RefreshCw, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { formatRuntimeName, formatTokens } from '../api/client'
 import type { InspectResponse, RuntimeInspect } from '../api/types'
@@ -14,6 +14,9 @@ interface OverviewViewProps {
   onChangeRepoPath: (path: string) => void
   onOpenDoc: (relPath: string) => void
   onOpenSkillsMcp: (subTab: 'skills' | 'mcp') => void
+  onOpenMcpServer: (name: string) => void
+  probingMcp: boolean
+  onProbeMcp: () => void
 }
 
 function runtimeNeedsAttention(rt: RuntimeInspect): boolean {
@@ -30,6 +33,9 @@ export function OverviewView({
   onChangeRepoPath,
   onOpenDoc,
   onOpenSkillsMcp,
+  onOpenMcpServer,
+  probingMcp,
+  onProbeMcp,
 }: OverviewViewProps) {
   const { t } = useI18n()
   const [editingRepo, setEditingRepo] = useState(false)
@@ -52,7 +58,14 @@ export function OverviewView({
   const activeMcp = useMemo(() => {
     if (!data || !eff) return []
     const allowed = new Set(eff.effectiveMcp.map((s) => s.toLowerCase()))
-    return data.mcpServers.filter((srv) => allowed.has(srv.name.toLowerCase()))
+    const fallback = data.mcpIndexTokensPerServer || 350
+    return data.mcpServers
+      .filter((srv) => allowed.has(srv.name.toLowerCase()))
+      .sort((a, b) => {
+        const ta = a.tokensSource === 'measured' ? (a.schemaTokens ?? 0) : fallback
+        const tb = b.tokensSource === 'measured' ? (b.schemaTokens ?? 0) : fallback
+        return tb - ta || a.name.localeCompare(b.name)
+      })
   }, [data, eff])
 
   if (!data) {
@@ -93,7 +106,10 @@ export function OverviewView({
         },
         {
           key: 'mcp',
-          label: t('overview.segment.mcp', { count: eff.effectiveMcp.length }),
+          label:
+            eff.mcpLoadMode === 'deferred'
+              ? t('overview.segment.mcpDeferred', { count: eff.effectiveMcp.length })
+              : t('overview.segment.mcpEager', { count: eff.effectiveMcp.length }),
           tokens: eff.estimatedMcpTokens,
           colorClass: 'bg-amber-500 dark:bg-amber-400',
         },
@@ -129,7 +145,7 @@ export function OverviewView({
                 <span>{formatRuntimeName(rt.name)}</span>
                 {warn && (
                   <span
-                    className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-amber-300' : 'bg-amber-500'}`}
+                    className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-amber-400 dark:bg-amber-600' : 'bg-amber-500'}`}
                     title={t('overview.needsAttention')}
                   />
                 )}
@@ -246,15 +262,29 @@ export function OverviewView({
                 ))}
               </div>
 
-              {/* Explicit clarification for Startup Index Tokens */}
+              {/* Explicit clarification for Startup Index Tokens & MCP Load Mode */}
               <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
-                  {t('overview.startupIndexNotePrefix')}
-                  <strong>{t('overview.startupIndexNoteBold')}</strong>
-                  {t('overview.startupIndexNoteMiddle')}
-                  <code className="font-mono">SKILL.md</code>
-                  {t('overview.startupIndexNoteSuffix')}
+                  {eff && activeMcp.length > 0 && eff.mcpLoadMode === 'deferred'
+                    ? t('overview.mcpDeferredNote', {
+                        runtime: runtimeLabel,
+                        full: (eff.fullMcpSchemaTokens ?? eff.estimatedMcpTokens).toLocaleString(),
+                      })
+                    : eff && activeMcp.length > 0 && eff.mcpLoadMode === 'eager'
+                      ? t('overview.mcpEagerNote', {
+                          runtime: runtimeLabel,
+                          full: (eff.fullMcpSchemaTokens ?? eff.estimatedMcpTokens).toLocaleString(),
+                        })
+                      : (
+                        <>
+                          {t('overview.startupIndexNotePrefix')}
+                          <strong>{t('overview.startupIndexNoteBold')}</strong>
+                          {t('overview.startupIndexNoteMiddle')}
+                          <code className="font-mono">SKILL.md</code>
+                          {t('overview.startupIndexNoteSuffix')}
+                        </>
+                      )}
                 </span>
               </p>
             </div>
@@ -349,10 +379,10 @@ export function OverviewView({
             </div>
           </Panel>
 
-          {/* Active MCP Tools */}
+          {/* Active MCP Servers */}
           <Panel flush className="mb-0">
-            <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-              <div>
+            <div className="flex items-center justify-between gap-2 border-b border-border px-5 py-3.5">
+              <div className="min-w-0">
                 <h2 className="text-sm font-semibold">
                   {t('overview.activeMcp')}{' '}
                   <span className="font-normal text-muted-foreground">
@@ -360,16 +390,49 @@ export function OverviewView({
                   </span>
                 </h2>
                 <p className="text-[11px] text-muted-foreground">
-                  {t('overview.mcpIndexSub', { tokens: mcpPerServer })}
+                  {probingMcp
+                    ? t('overview.mcpProbing')
+                    : eff?.mcpLoadMode === 'deferred' && activeMcp.length > 0
+                      ? t('overview.mcpDeferredSummary', {
+                          startup: (eff.estimatedMcpTokens ?? 0).toLocaleString(),
+                          full: (eff.fullMcpSchemaTokens ?? 0).toLocaleString(),
+                        })
+                      : activeMcp.length > 0 && activeMcp.every((s) => s.tokensSource === 'measured')
+                        ? t('overview.mcpEagerSummary', {
+                            startup: (eff?.estimatedMcpTokens ?? 0).toLocaleString(),
+                          })
+                        : activeMcp.some((s) => s.tokensSource === 'measured')
+                          ? t('overview.mcpMeasuredPartial', {
+                              measured: activeMcp.filter((s) => s.tokensSource === 'measured').length,
+                              total: activeMcp.length,
+                              fallback: mcpPerServer,
+                            })
+                          : t('overview.mcpIndexSub', { tokens: mcpPerServer })}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onOpenSkillsMcp('mcp')}
-                className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-              >
-                {t('overview.manage')}
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                {data.mcpServers.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                    disabled={probingMcp}
+                    aria-label={t('overview.probeMcpAria')}
+                    title={t('overview.probeMcpAria')}
+                    onClick={onProbeMcp}
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${probingMcp ? 'animate-spin' : ''}`} />
+                  </Button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenSkillsMcp('mcp')}
+                  className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  {t('overview.manage')}
+                </button>
+              </div>
             </div>
             <div className="max-h-[220px] divide-y divide-border overflow-y-auto">
               {activeMcp.length === 0 ? (
@@ -378,10 +441,50 @@ export function OverviewView({
                 </div>
               ) : (
                 activeMcp.map((srv) => (
-                  <div key={srv.name} className="flex items-center justify-between gap-3 px-5 py-2.5 text-xs">
-                    <span className="min-w-0 truncate font-medium text-foreground">{srv.name}</span>
-                    <span className="shrink-0 font-mono text-muted-foreground">{srv.transport || 'stdio'}</span>
-                  </div>
+                  <button
+                    key={srv.name}
+                    type="button"
+                    onClick={() => onOpenMcpServer(srv.name)}
+                    className="flex w-full items-center justify-between gap-3 px-5 py-2.5 text-left text-xs transition-colors hover:bg-accent/50"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-medium text-foreground">{srv.name}</span>
+                      <span className="shrink-0 font-mono text-[10px] text-muted-foreground/75">
+                        {srv.transport || 'stdio'}
+                      </span>
+                    </span>
+                    {srv.tokensSource === 'measured' ? (
+                      eff?.mcpLoadMode === 'deferred' ? (
+                        <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
+                          <span>
+                            {t('overview.mcpDeferredRow', {
+                              count: srv.toolCount ?? 0,
+                              deferred: (srv.deferredTokens ?? 0).toLocaleString(),
+                            })}
+                          </span>
+                          <span className="ml-1 text-[11px] text-muted-foreground/70">
+                            {t('overview.mcpFullHint', { full: formatTokens(srv.schemaTokens ?? 0) })}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
+                          {t('overview.mcpToolCountTokens', {
+                            count: srv.toolCount ?? 0,
+                            tokens: (srv.schemaTokens ?? 0).toLocaleString(),
+                          })}
+                        </span>
+                      )
+                    ) : (
+                      <span
+                        className="shrink-0 font-mono text-muted-foreground/80 tabular-nums"
+                        title={srv.probeError || undefined}
+                      >
+                        {t('overview.mcpEstimatedTokens', {
+                          tokens: eff?.mcpLoadMode === 'deferred' ? 40 : mcpPerServer,
+                        })}
+                      </span>
+                    )}
+                  </button>
                 ))
               )}
             </div>
