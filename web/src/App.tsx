@@ -47,12 +47,28 @@ export function App() {
   const [repoPath, setRepoPath] = useState<string>('')
   const [activeDocPath, setActiveDocPath] = useState<string>('AGENTS.md')
   const [skillsSubTab, setSkillsSubTab] = useState<'skills' | 'mcp'>('skills')
+  const [initialMcpName, setInitialMcpName] = useState<string | null>(null)
   const [data, setData] = useState<InspectResponse | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const [probingMcp, setProbingMcp] = useState(false)
+  const probingMcpRef = useRef(false)
+  const autoProbedRef = useRef(false)
   const [watchPendingAction, setWatchPendingAction] = useState<'enable' | 'disable' | null>(null)
   const watchBusyRef = useRef(false)
+  const docsDirtyRef = useRef(false)
   const fetchGen = useRef(0)
+
+  const navigateTab = useCallback(
+    (next: Tab) => {
+      if (tab === 'docs' && next !== 'docs' && docsDirtyRef.current) {
+        if (!window.confirm(t('docs.discardConfirm'))) return
+        docsDirtyRef.current = false
+      }
+      setTab(next)
+    },
+    [tab, t],
+  )
 
   const watchBusy = watchPendingAction !== null
   const watchRunning = Boolean(data?.watch.running)
@@ -165,15 +181,93 @@ export function App() {
     [loadInspect, selectedRuntime, repoPath],
   )
 
-  const openDoc = useCallback((relPath: string) => {
-    setActiveDocPath(relPath)
-    setTab('docs')
-  }, [])
+  const openDoc = useCallback(
+    (relPath: string) => {
+      if (tab === 'docs' && relPath !== activeDocPath && docsDirtyRef.current) {
+        if (!window.confirm(t('docs.discardConfirm'))) return
+        docsDirtyRef.current = false
+      }
+      setActiveDocPath(relPath)
+      setTab('docs')
+    },
+    [activeDocPath, tab, t],
+  )
 
-  const openSkillsMcp = useCallback((sub: 'skills' | 'mcp') => {
-    setSkillsSubTab(sub)
-    setTab('skills-mcp')
-  }, [])
+  const openSkillsMcp = useCallback(
+    (sub: 'skills' | 'mcp') => {
+      if (tab === 'docs' && docsDirtyRef.current) {
+        if (!window.confirm(t('docs.discardConfirm'))) return
+        docsDirtyRef.current = false
+      }
+      setSkillsSubTab(sub)
+      setTab('skills-mcp')
+    },
+    [tab, t],
+  )
+
+  const openMcpServer = useCallback(
+    (name: string) => {
+      if (tab === 'docs' && docsDirtyRef.current) {
+        if (!window.confirm(t('docs.discardConfirm'))) return
+        docsDirtyRef.current = false
+      }
+      setInitialMcpName(name)
+      setSkillsSubTab('mcp')
+      setTab('skills-mcp')
+    },
+    [tab, t],
+  )
+
+  const handleProbeMcp = useCallback(
+    async (name?: string, silent = false) => {
+      if (probingMcpRef.current) return
+      probingMcpRef.current = true
+      setProbingMcp(true)
+      try {
+        const res = await api.probeMcp(name)
+        await loadInspect(selectedRuntime, repoPath)
+        if (!silent) {
+          if (name && res.servers.length === 1) {
+            const s = res.servers[0]
+            if (s.tokensSource === 'measured') {
+              toast.success(
+                t('skillsMcp.probeSingleDoneToast', {
+                  name: s.name,
+                  count: s.toolCount ?? 0,
+                  tokens: (s.schemaTokens ?? 0).toLocaleString(),
+                }),
+              )
+            } else {
+              toast.error(s.probeError || t('skillsMcp.probeFailedToast'))
+            }
+          } else {
+            const measured = res.servers.filter((s) => s.tokensSource === 'measured').length
+            toast.success(t('skillsMcp.probeDoneToast', { measured, total: res.servers.length }))
+          }
+        }
+      } catch (err) {
+        if (!silent) {
+          toast.error(err instanceof Error ? err.message : t('skillsMcp.probeFailedToast'))
+        }
+      } finally {
+        probingMcpRef.current = false
+        setProbingMcp(false)
+      }
+    },
+    [loadInspect, repoPath, selectedRuntime, t],
+  )
+
+  // Non-blocking background auto-probe on first load if any MCP server has never been probed yet.
+  useEffect(() => {
+    if (autoProbedRef.current || !data || data.mcpServers.length === 0) return
+    const hasUnprobed = data.mcpServers.some((s) => !s.tokensSource || s.tokensSource === 'estimated')
+    if (!hasUnprobed) {
+      autoProbedRef.current = true
+      return
+    }
+    autoProbedRef.current = true
+    void handleProbeMcp(undefined, true)
+  }, [data, handleProbeMcp])
 
   const navItems = useMemo(
     () => [
@@ -192,7 +286,7 @@ export function App() {
         label: item.label,
         group: t('cmd.group.navigation'),
         icon: item.icon,
-        onSelect: () => setTab(item.id),
+        onSelect: () => navigateTab(item.id),
       })),
       ...(data?.runtimes
         .filter((r) => r.installed)
@@ -203,7 +297,7 @@ export function App() {
           icon: Home,
           onSelect: () => {
             setSelectedRuntime(r.name)
-            setTab('overview')
+            navigateTab('overview')
           },
         })) ?? []),
       ...(data?.skills.slice(0, 30).map((sk) => ({
@@ -236,7 +330,7 @@ export function App() {
       },
     ]
     return actions
-  }, [data?.runtimes, data?.skills, handleToggleWatch, locale, navItems, openDoc, setLocale, t, theme, watchRunning])
+  }, [data?.runtimes, data?.skills, handleToggleWatch, locale, navItems, navigateTab, openDoc, setLocale, t, theme, watchRunning])
 
   const watchSubLabel = watchBusy
     ? watchPendingAction === 'enable'
@@ -252,26 +346,26 @@ export function App() {
 
   const brand = (
     <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
-      <AgentSyncMark className="h-4.5 w-4.5" />
+      <AgentSyncMark className="h-6 w-6" />
       <span>AgentSync</span>
     </span>
   )
 
   return (
     <div className="min-h-svh bg-background text-foreground">
-      <AppTopbar product="" brand={brand} onBrandClick={() => setTab('overview')}>
+      <AppTopbar product="" brand={brand} onBrandClick={() => navigateTab('overview')}>
         <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={() => setCmdOpen(true)}
-            className="hidden h-8 gap-2 px-2.5 text-xs text-muted-foreground sm:inline-flex"
+            className="inline-flex h-8 w-8 items-center justify-center p-0 text-xs text-muted-foreground sm:w-auto sm:gap-2 sm:px-2.5"
             aria-label={t('topbar.openCommandPalette')}
           >
             <Search className="size-3.5" />
-            <span>{t('topbar.search')}</span>
-            <kbd className="rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px] leading-none">
+            <span className="hidden sm:inline">{t('topbar.search')}</span>
+            <kbd className="hidden rounded border border-border bg-muted px-1 py-0.5 font-mono text-[10px] leading-none sm:inline">
               ⌘K
             </kbd>
           </Button>
@@ -298,16 +392,27 @@ export function App() {
         </div>
       </AppTopbar>
 
+      <MobileTabBar
+        items={navItems.map((item) => ({
+          id: item.id,
+          label: item.label,
+          icon: item.icon,
+        }))}
+        activeId={tab}
+        label={t('nav.navigationAria')}
+        onSelect={(id) => navigateTab(id as Tab)}
+      />
+
       <AppFrame
         sidebar={
-          <SideNav>
+          <SideNav label={t('nav.navigationAria')}>
             <SideNavSection>
               {navItems.map((item) => (
                 <SideNavItem
                   key={item.id}
                   active={tab === item.id}
                   icon={item.icon}
-                  onClick={() => setTab(item.id)}
+                  onClick={() => navigateTab(item.id)}
                 >
                   {item.label}
                 </SideNavItem>
@@ -360,7 +465,7 @@ export function App() {
           </SideNav>
         }
       >
-        <div className="pb-20 md:pb-8">
+        <div className="pb-8">
           {loadError && (
             <div className="mb-4">
               <Notice tone="error">{loadError}</Notice>
@@ -376,6 +481,9 @@ export function App() {
               onChangeRepoPath={setRepoPath}
               onOpenDoc={openDoc}
               onOpenSkillsMcp={openSkillsMcp}
+              onOpenMcpServer={openMcpServer}
+              probingMcp={probingMcp}
+              onProbeMcp={() => void handleProbeMcp()}
             />
           )}
 
@@ -385,6 +493,9 @@ export function App() {
               onSelectPath={setActiveDocPath}
               isDark={theme === 'dark'}
               onSaved={() => void loadInspect(selectedRuntime, repoPath)}
+              onDirtyChange={(dirty) => {
+                docsDirtyRef.current = dirty
+              }}
             />
           )}
 
@@ -396,6 +507,10 @@ export function App() {
               onPolicyUpdated={handlePolicyUpdated}
               onRefresh={() => void loadInspect(selectedRuntime, repoPath)}
               onOpenDoc={openDoc}
+              probingMcp={probingMcp}
+              onProbeMcp={(name) => void handleProbeMcp(name)}
+              initialMcpName={initialMcpName}
+              onClearInitialMcp={() => setInitialMcpName(null)}
             />
           )}
 
@@ -410,17 +525,15 @@ export function App() {
         </div>
       </AppFrame>
 
-      <MobileTabBar
-        items={navItems.map((item) => ({
-          id: item.id,
-          label: item.label,
-          icon: item.icon,
-        }))}
-        activeId={tab}
-        onSelect={(id) => setTab(id as Tab)}
+      <CommandPalette
+        open={cmdOpen}
+        onOpenChange={setCmdOpen}
+        items={commandActions}
+        placeholder={t('cmd.placeholder')}
+        emptyLabel={t('cmd.empty')}
+        title={t('cmd.title')}
+        disableShortcut
       />
-
-      <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} items={commandActions} />
       <Toaster />
     </div>
   )

@@ -24,9 +24,9 @@ import {
   TabsTrigger,
   toast,
 } from '@x0c/ui'
-import { ChevronRight, FileCode2, Info, Pencil, Trash2 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
-import { api, applyPolicyToggle, formatBytes, formatRuntimeName } from '../api/client'
+import { ChevronRight, FileCode2, Info, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { api, applyPolicyToggle, applyPolicyToggleAll, clonePolicy, formatBytes, formatRuntimeName } from '../api/client'
 import type { InspectResponse, MCPServerInspect, SkillInspect, SyncPolicy } from '../api/types'
 import { useI18n } from '../i18n'
 
@@ -37,6 +37,10 @@ interface SkillsMcpViewProps {
   onPolicyUpdated: (policy: SyncPolicy) => void
   onRefresh: () => void
   onOpenDoc: (relPath: string) => void
+  probingMcp: boolean
+  onProbeMcp: (name?: string) => void
+  initialMcpName?: string | null
+  onClearInitialMcp?: () => void
 }
 
 type PendingDelete =
@@ -56,6 +60,10 @@ export function SkillsMcpView({
   onPolicyUpdated,
   onRefresh,
   onOpenDoc,
+  probingMcp,
+  onProbeMcp,
+  initialMcpName,
+  onClearInitialMcp,
 }: SkillsMcpViewProps) {
   const { t } = useI18n()
   const [query, setQuery] = useState('')
@@ -66,16 +74,39 @@ export function SkillsMcpView({
   const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null)
   const [deleting, setDeleting] = useState(false)
   const deletingRef = useRef(false)
+  const policyRef = useRef<SyncPolicy | null>(data?.policy ?? null)
+  policyRef.current = data?.policy ?? null
+
+  useEffect(() => {
+    if (!initialMcpName || !data) return
+    const match = data.mcpServers.find((m) => m.name.toLowerCase() === initialMcpName.toLowerCase())
+    if (match) {
+      setSelectedMcp(match)
+    }
+    onClearInitialMcp?.()
+  }, [data, initialMcpName, onClearInitialMcp])
 
   const installedRuntimes = useMemo(
     () => (data?.runtimes ?? []).filter((r) => r.installed),
     [data?.runtimes],
   )
 
+  const skillRuntimes = useMemo(() => {
+    const matching = installedRuntimes.filter((r) => Boolean(r.skillPath))
+    return matching.length > 0 ? matching : installedRuntimes
+  }, [installedRuntimes])
+
+  const mcpRuntimes = useMemo(() => {
+    const matching = installedRuntimes.filter((r) => Boolean(r.mcpPath))
+    return matching.length > 0 ? matching : installedRuntimes
+  }, [installedRuntimes])
+
+  const activeRuntimes = subTab === 'skills' ? skillRuntimes : mcpRuntimes
+
   const singleRuntime = useMemo(() => {
     if (runtimeFilter === '__all__') return null
-    return installedRuntimes.find((rt) => rt.name.toLowerCase() === runtimeFilter.toLowerCase()) ?? null
-  }, [installedRuntimes, runtimeFilter])
+    return activeRuntimes.find((rt) => rt.name.toLowerCase() === runtimeFilter.toLowerCase()) ?? null
+  }, [activeRuntimes, runtimeFilter])
 
   const filteredSkills = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -111,10 +142,12 @@ export function SkillsMcpView({
     const key = `${kind}:${itemName}:${runtimeName}`
     if (pendingKeys.has(key)) return
 
-    const nextPolicy = applyPolicyToggle(data.policy, kind, itemName, runtimeName, nextEnabled)
+    const currentPolicy = policyRef.current ?? data.policy
+    const nextPolicy = applyPolicyToggle(currentPolicy, kind, itemName, runtimeName, nextEnabled)
     setPendingKeys((prev) => new Set(prev).add(key))
     try {
       await api.savePolicy(nextPolicy)
+      policyRef.current = nextPolicy
       onPolicyUpdated(nextPolicy)
       const rtLabel = formatRuntimeName(runtimeName)
       toast(
@@ -126,10 +159,12 @@ export function SkillsMcpView({
           action: {
             label: t('skillsMcp.undo'),
             onClick: () => {
-              const reverted = applyPolicyToggle(nextPolicy, kind, itemName, runtimeName, !nextEnabled)
+              const base = policyRef.current ?? nextPolicy
+              const reverted = applyPolicyToggle(base, kind, itemName, runtimeName, !nextEnabled)
               api
                 .savePolicy(reverted)
                 .then(() => {
+                  policyRef.current = reverted
                   onPolicyUpdated(reverted)
                 })
                 .catch((err) => {
@@ -145,6 +180,70 @@ export function SkillsMcpView({
       setPendingKeys((prev) => {
         const copy = new Set(prev)
         copy.delete(key)
+        return copy
+      })
+    }
+  }
+
+  const isItemAnyPending = (kind: 'skills' | 'mcp', itemName: string) => {
+    const prefix = `${kind}:${itemName}:`
+    for (const k of pendingKeys) {
+      if (k.startsWith(prefix)) return true
+    }
+    return false
+  }
+
+  const handleToggleAll = async (kind: 'skills' | 'mcp', itemName: string, nextEnabled: boolean) => {
+    const targetRuntimes = kind === 'skills' ? skillRuntimes : mcpRuntimes
+    if (!data || targetRuntimes.length === 0) return
+    if (isItemAnyPending(kind, itemName)) return
+    const batchKey = `${kind}:${itemName}:__all__`
+    const currentPolicy = policyRef.current ?? data.policy
+    const prevPolicy = clonePolicy(currentPolicy)
+    const runtimeNames = targetRuntimes.map((rt) => rt.name)
+    const prevEnabledByRuntime = runtimeNames.map((rt) => {
+      const targetDeny = prevPolicy[kind]?.targets?.[rt]?.deny
+      return { rt, enabled: !isDenied(targetDeny, itemName) }
+    })
+    const nextPolicy = applyPolicyToggleAll(currentPolicy, kind, itemName, runtimeNames, nextEnabled)
+
+    setPendingKeys((prev) => new Set(prev).add(batchKey))
+    try {
+      await api.savePolicy(nextPolicy)
+      policyRef.current = nextPolicy
+      onPolicyUpdated(nextPolicy)
+      toast(
+        nextEnabled
+          ? t('skillsMcp.toastEnabledAll', { item: itemName })
+          : t('skillsMcp.toastDisabledAll', { item: itemName }),
+        {
+          duration: 5000,
+          action: {
+            label: t('skillsMcp.undo'),
+            onClick: () => {
+              let reverted = clonePolicy(policyRef.current ?? nextPolicy)
+              for (const entry of prevEnabledByRuntime) {
+                reverted = applyPolicyToggle(reverted, kind, itemName, entry.rt, entry.enabled)
+              }
+              api
+                .savePolicy(reverted)
+                .then(() => {
+                  policyRef.current = reverted
+                  onPolicyUpdated(reverted)
+                })
+                .catch((err) => {
+                  toast.error(err instanceof Error ? err.message : t('skillsMcp.undoFailed'))
+                })
+            },
+          },
+        },
+      )
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('skillsMcp.policyUpdateFailed'))
+    } finally {
+      setPendingKeys((prev) => {
+        const copy = new Set(prev)
+        copy.delete(batchKey)
         return copy
       })
     }
@@ -199,8 +298,6 @@ export function SkillsMcpView({
   }
 
   const mcpPerServer = data.mcpIndexTokensPerServer || 350
-  const totalTools = installedRuntimes.length
-
   const activeSkillDetail = selectedSkill
     ? data.skills.find((s) => s.name === selectedSkill.name) ?? selectedSkill
     : null
@@ -208,8 +305,10 @@ export function SkillsMcpView({
     ? data.mcpServers.find((m) => m.name === selectedMcp.name) ?? selectedMcp
     : null
 
-  const renderAvailability = (deniedRuntimes: string[] | undefined) => {
-    const deniedInstalled = installedRuntimes.filter((rt) => isDenied(deniedRuntimes, rt.name))
+  const renderAvailability = (kind: 'skills' | 'mcp', deniedRuntimes: string[] | undefined) => {
+    const targetRuntimes = kind === 'skills' ? skillRuntimes : mcpRuntimes
+    const totalTools = targetRuntimes.length
+    const deniedInstalled = targetRuntimes.filter((rt) => isDenied(deniedRuntimes, rt.name))
     const enabledCount = totalTools - deniedInstalled.length
     if (deniedInstalled.length === 0) {
       return <span className="text-muted-foreground">{t('skillsMcp.allToolsCount', { count: totalTools })}</span>
@@ -231,6 +330,56 @@ export function SkillsMcpView({
     )
   }
 
+  const renderPerToolControls = (kind: 'skills' | 'mcp', itemName: string, deniedRuntimes: string[] | undefined) => {
+    const targetRuntimes = kind === 'skills' ? skillRuntimes : mcpRuntimes
+    const enabledCount = targetRuntimes.filter((rt) => !isDenied(deniedRuntimes, rt.name)).length
+    const allEnabled = targetRuntimes.length > 0 && enabledCount === targetRuntimes.length
+    const itemBusy = isItemAnyPending(kind, itemName)
+    const batchBusy = pendingKeys.has(`${kind}:${itemName}:__all__`)
+
+    return (
+      <div className="space-y-2">
+        <div className="text-xs font-medium text-muted-foreground">{t('skillsMcp.enabledPerTool')}</div>
+        <div className="overflow-hidden divide-y divide-border rounded-lg border border-border">
+          {targetRuntimes.length > 1 && (
+            <div className="flex items-center justify-between bg-muted/35 px-3 py-2.5 text-xs">
+              <div className="flex items-center gap-1.5">
+                <span className="font-medium text-foreground">{t('skillsMcp.allTools')}</span>
+                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                  ({enabledCount} / {targetRuntimes.length})
+                </span>
+              </div>
+              <Switch
+                checked={allEnabled}
+                disabled={itemBusy}
+                aria-label={t('skillsMcp.toggleAllAria', { item: itemName })}
+                onCheckedChange={(checked) => handleToggleAll(kind, itemName, checked)}
+              />
+            </div>
+          )}
+          {targetRuntimes.map((rt) => {
+            const enabled = !isDenied(deniedRuntimes, rt.name)
+            const key = `${kind}:${itemName}:${rt.name}`
+            return (
+              <div key={rt.name} className="flex items-center justify-between px-3 py-2 text-xs">
+                <span>{formatRuntimeName(rt.name)}</span>
+                <Switch
+                  checked={enabled}
+                  disabled={batchBusy || pendingKeys.has(key)}
+                  aria-label={t('skillsMcp.toggleAria', {
+                    item: itemName,
+                    runtime: formatRuntimeName(rt.name),
+                  })}
+                  onCheckedChange={(checked) => handleToggle(kind, itemName, rt.name, checked)}
+                />
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -242,21 +391,36 @@ export function SkillsMcpView({
         </Tabs>
 
         <FilterBar
-          className="flex-1 justify-end"
+          className="w-full flex-col items-stretch lg:w-auto lg:flex-1 lg:flex-row lg:items-center lg:justify-end"
           searchValue={query}
           onSearchChange={setQuery}
           searchPlaceholder={subTab === 'skills' ? t('skillsMcp.filterSkills') : t('skillsMcp.filterMcp')}
-          searchInputClassName="w-56"
+          searchInputClassName="w-full min-w-[160px] lg:w-56"
           right={
-            <FilterSelect
-              value={runtimeFilter}
-              onValueChange={setRuntimeFilter}
-              options={[
-                { value: '__all__', label: t('skillsMcp.allTools') },
-                ...installedRuntimes.map((rt) => ({ value: rt.name, label: formatRuntimeName(rt.name) })),
-              ]}
-              className="w-40"
-            />
+            <div className="flex w-full items-center justify-end gap-2 lg:w-auto">
+              {subTab === 'mcp' && data.mcpServers.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 shrink-0 gap-1.5 text-xs"
+                  disabled={probingMcp}
+                  onClick={() => onProbeMcp()}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${probingMcp ? 'animate-spin' : ''}`} />
+                  <span>{probingMcp ? t('skillsMcp.probing') : t('skillsMcp.probeAll')}</span>
+                </Button>
+              )}
+              <FilterSelect
+                value={runtimeFilter}
+                onValueChange={setRuntimeFilter}
+                options={[
+                  { value: '__all__', label: t('skillsMcp.allTools') },
+                  ...activeRuntimes.map((rt) => ({ value: rt.name, label: formatRuntimeName(rt.name) })),
+                ]}
+                className="w-36 shrink-0 sm:w-40"
+              />
+            </div>
           }
         />
       </div>
@@ -275,14 +439,14 @@ export function SkillsMcpView({
       <Panel flush className="mb-0 overflow-hidden">
         <div className="overflow-x-auto">
           {subTab === 'skills' ? (
-            <table className="w-full border-collapse text-left text-xs">
+            <table className="w-full table-fixed border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-muted-foreground">
-                  <th className="py-2.5 pl-5 pr-3 font-medium">{t('skillsMcp.col.skill')}</th>
-                  <th className="px-3 py-2.5 font-medium whitespace-nowrap" title={t('skillsMcp.col.startupIndexSkillTitle')}>
+                  <th className="py-2.5 pl-3.5 pr-2 font-medium sm:pl-5 sm:pr-3">{t('skillsMcp.col.skill')}</th>
+                  <th className="hidden w-28 px-3 py-2.5 font-medium whitespace-nowrap lg:table-cell" title={t('skillsMcp.col.startupIndexSkillTitle')}>
                     {t('skillsMcp.col.startupIndex')}
                   </th>
-                  <th className="py-2.5 pl-3 pr-5 text-right font-medium whitespace-nowrap">
+                  <th className="w-36 py-2.5 pl-2 pr-3.5 text-right font-medium whitespace-nowrap sm:w-52 sm:pl-3 sm:pr-5">
                     {singleRuntime ? formatRuntimeName(singleRuntime.name) : t('skillsMcp.col.availability')}
                   </th>
                 </tr>
@@ -301,27 +465,39 @@ export function SkillsMcpView({
                       onClick={() => setSelectedSkill(sk)}
                       className="group cursor-pointer transition-colors hover:bg-accent/40"
                     >
-                      <td className="max-w-[520px] py-3 pl-5 pr-3">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate font-medium text-foreground">{sk.name}</span>
-                          {sk.managedOwner && (
-                            <Badge variant="outline" className="text-[10px] font-normal">
-                              {sk.managedOwner}
-                            </Badge>
+                      <td className="min-w-0 py-3 pl-3.5 pr-2 sm:pl-5 sm:pr-3">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setSelectedSkill(sk)
+                          }}
+                          className="block w-full min-w-0 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="truncate font-medium text-foreground">{sk.name}</span>
+                            {sk.managedOwner && (
+                              <Badge variant="outline" className="shrink-0 text-[10px] font-normal">
+                                {sk.managedOwner}
+                              </Badge>
+                            )}
+                          </div>
+                          {sk.description && (
+                            <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{sk.description}</div>
                           )}
-                        </div>
-                        {sk.description && (
-                          <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{sk.description}</div>
-                        )}
+                          <div className="mt-0.5 font-mono text-[10px] text-muted-foreground tabular-nums lg:hidden">
+                            {sk.descriptionTokens} {t('overview.tokens')}
+                          </div>
+                        </button>
                       </td>
-                      <td className="px-3 py-3 font-mono text-muted-foreground tabular-nums whitespace-nowrap">
+                      <td className="hidden px-3 py-3 font-mono text-muted-foreground tabular-nums whitespace-nowrap lg:table-cell">
                         {sk.descriptionTokens} {t('overview.tokens')}
                       </td>
                       <td
-                        className="py-3 pl-3 pr-5 text-right whitespace-nowrap"
+                        className="py-3 pl-2 pr-3.5 text-right whitespace-nowrap sm:pl-3 sm:pr-5"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="inline-flex items-center justify-end gap-2">
+                        <div className="inline-flex items-center justify-end gap-1 sm:gap-2">
                           {singleRuntime ? (
                             <Switch
                               checked={!isDenied(sk.deniedRuntimes, singleRuntime.name)}
@@ -338,17 +514,17 @@ export function SkillsMcpView({
                             <button
                               type="button"
                               onClick={() => setSelectedSkill(sk)}
-                              className="inline-flex items-center gap-2 text-right"
+                              className="inline-flex items-center gap-1.5 rounded-sm text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                              {renderAvailability(sk.deniedRuntimes)}
-                              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" />
+                              {renderAvailability('skills', sk.deniedRuntimes)}
+                              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
                             </button>
                           )}
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-7 w-7 text-muted-foreground/70 opacity-75 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                            className="h-7 w-7 text-muted-foreground transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
                             aria-label={t('skillsMcp.deleteSkillAria', { name: sk.name })}
                             title={t('skillsMcp.deleteTitle', { name: sk.name })}
                             onClick={() =>
@@ -369,15 +545,15 @@ export function SkillsMcpView({
               </tbody>
             </table>
           ) : (
-            <table className="w-full border-collapse text-left text-xs">
+            <table className="w-full table-fixed border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-muted-foreground">
-                  <th className="py-2.5 pl-5 pr-3 font-medium">{t('skillsMcp.col.mcpServer')}</th>
-                  <th className="px-3 py-2.5 font-medium whitespace-nowrap">{t('skillsMcp.col.transport')}</th>
-                  <th className="px-3 py-2.5 font-medium whitespace-nowrap" title={t('skillsMcp.col.startupIndexMcpTitle')}>
+                  <th className="py-2.5 pl-3.5 pr-2 font-medium sm:pl-5 sm:pr-3">{t('skillsMcp.col.mcpServer')}</th>
+                  <th className="hidden w-24 px-3 py-2.5 font-medium whitespace-nowrap xl:table-cell">{t('skillsMcp.col.transport')}</th>
+                  <th className="hidden w-48 px-3 py-2.5 font-medium whitespace-nowrap lg:table-cell" title={t('skillsMcp.col.startupIndexMcpTitle')}>
                     {t('skillsMcp.col.startupIndex')}
                   </th>
-                  <th className="py-2.5 pl-3 pr-5 text-right font-medium whitespace-nowrap">
+                  <th className="w-36 py-2.5 pl-2 pr-3.5 text-right font-medium whitespace-nowrap sm:w-48 sm:pl-3 sm:pr-5">
                     {singleRuntime ? formatRuntimeName(singleRuntime.name) : t('skillsMcp.col.availability')}
                   </th>
                 </tr>
@@ -396,23 +572,53 @@ export function SkillsMcpView({
                       onClick={() => setSelectedMcp(srv)}
                       className="group cursor-pointer transition-colors hover:bg-accent/40"
                     >
-                      <td className="max-w-[420px] py-3 pl-5 pr-3">
-                        <div className="truncate font-medium text-foreground">{srv.name}</div>
-                        <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
-                          {srv.url || [srv.command, ...(srv.args ?? [])].filter(Boolean).join(' ') || '—'}
-                        </div>
+                      <td className="min-w-0 py-3 pl-3.5 pr-2 sm:pl-5 sm:pr-3">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setSelectedMcp(srv)
+                          }}
+                          className="block w-full min-w-0 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <div className="truncate font-medium text-foreground">{srv.name}</div>
+                          <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
+                            {srv.url || [srv.command, ...(srv.args ?? [])].filter(Boolean).join(' ') || '—'}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 font-mono text-[10px] text-muted-foreground tabular-nums lg:hidden">
+                            <span>{srv.transport || 'stdio'}</span>
+                            <span>·</span>
+                            <span>
+                              {srv.tokensSource === 'measured'
+                                ? `${(srv.schemaTokens ?? 0).toLocaleString()} ${t('overview.tokens')}`
+                                : `~${mcpPerServer} ${t('overview.tokens')}`}
+                            </span>
+                          </div>
+                        </button>
                       </td>
-                      <td className="px-3 py-3 font-mono text-muted-foreground whitespace-nowrap">
+                      <td className="hidden px-3 py-3 font-mono text-muted-foreground whitespace-nowrap xl:table-cell">
                         {srv.transport || 'stdio'}
                       </td>
-                      <td className="px-3 py-3 font-mono text-muted-foreground tabular-nums whitespace-nowrap">
-                        ~{mcpPerServer} {t('overview.tokens')}
+                      <td className="hidden px-3 py-3 font-mono text-muted-foreground tabular-nums whitespace-nowrap lg:table-cell">
+                        {srv.tokensSource === 'measured' ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-foreground">{(srv.schemaTokens ?? 0).toLocaleString()} {t('overview.tokens')}</span>
+                            <span className="text-[11px] text-muted-foreground">· {t('skillsMcp.toolsCount', { count: srv.toolCount ?? 0 })}</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5" title={srv.probeError || undefined}>
+                            <span>~{mcpPerServer} {t('overview.tokens')}</span>
+                            <span className="text-[11px] text-muted-foreground">
+                              ({srv.tokensSource === 'error' ? t('skillsMcp.probeFailedTag') : t('skillsMcp.estimatedTag')})
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td
-                        className="py-3 pl-3 pr-5 text-right whitespace-nowrap"
+                        className="py-3 pl-2 pr-3.5 text-right whitespace-nowrap sm:pl-3 sm:pr-5"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="inline-flex items-center justify-end gap-2">
+                        <div className="inline-flex items-center justify-end gap-1 sm:gap-2">
                           {singleRuntime ? (
                             <Switch
                               checked={!isDenied(srv.deniedRuntimes, singleRuntime.name)}
@@ -429,17 +635,17 @@ export function SkillsMcpView({
                             <button
                               type="button"
                               onClick={() => setSelectedMcp(srv)}
-                              className="inline-flex items-center gap-2 text-right"
+                              className="inline-flex items-center gap-1.5 rounded-sm text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                              {renderAvailability(srv.deniedRuntimes)}
-                              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" />
+                              {renderAvailability('mcp', srv.deniedRuntimes)}
+                              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
                             </button>
                           )}
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-7 w-7 text-muted-foreground/70 opacity-75 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                            className="h-7 w-7 text-muted-foreground transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
                             aria-label={t('skillsMcp.deleteMcpAria', { name: srv.name })}
                             title={t('skillsMcp.deleteTitle', { name: srv.name })}
                             onClick={() =>
@@ -465,17 +671,17 @@ export function SkillsMcpView({
 
       {/* Skill Inspector Overlay Sheet */}
       <Sheet open={!!activeSkillDetail} onOpenChange={(open) => !open && setSelectedSkill(null)}>
-        <SheetContent className="flex flex-col gap-0 overflow-y-auto p-0 sm:max-w-md">
+        <SheetContent className="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
           {activeSkillDetail && (
             <>
-              <SheetHeader className="border-b border-border px-6 py-5">
+              <SheetHeader className="shrink-0 border-b border-border px-6 py-5 pr-12">
                 <SheetTitle>{activeSkillDetail.name}</SheetTitle>
                 <SheetDescription className="leading-relaxed">
                   {activeSkillDetail.description || t('skillsMcp.noDescription')}
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="flex flex-1 flex-col gap-5 px-6 py-5">
+              <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
                 <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3 text-xs">
                   <div>
                     <div className="text-muted-foreground">{t('skillsMcp.col.startupIndex')}</div>
@@ -514,25 +720,7 @@ export function SkillsMcpView({
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <div className="text-xs font-medium text-muted-foreground">{t('skillsMcp.enabledPerTool')}</div>
-                  <div className="divide-y divide-border rounded-lg border border-border">
-                    {installedRuntimes.map((rt) => {
-                      const enabled = !isDenied(activeSkillDetail.deniedRuntimes, rt.name)
-                      const key = `skills:${activeSkillDetail.name}:${rt.name}`
-                      return (
-                        <div key={rt.name} className="flex items-center justify-between px-3 py-2 text-xs">
-                          <span>{formatRuntimeName(rt.name)}</span>
-                          <Switch
-                            checked={enabled}
-                            disabled={pendingKeys.has(key)}
-                            onCheckedChange={(checked) => handleToggle('skills', activeSkillDetail.name, rt.name, checked)}
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
+                {renderPerToolControls('skills', activeSkillDetail.name, activeSkillDetail.deniedRuntimes)}
               </div>
 
               <div className="mt-auto flex items-center gap-2 border-t border-border px-6 py-4">
@@ -570,20 +758,85 @@ export function SkillsMcpView({
 
       {/* MCP Server Inspector Overlay Sheet */}
       <Sheet open={!!activeMcpDetail} onOpenChange={(open) => !open && setSelectedMcp(null)}>
-        <SheetContent className="flex flex-col gap-0 overflow-y-auto p-0 sm:max-w-md">
+        <SheetContent className="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
           {activeMcpDetail && (
             <>
-              <SheetHeader className="border-b border-border px-6 py-5">
-                <SheetTitle>{activeMcpDetail.name}</SheetTitle>
-                <SheetDescription>
-                  {t('skillsMcp.mcpSheetDesc', {
-                    transport: activeMcpDetail.transport || 'stdio',
-                    tokens: mcpPerServer,
-                  })}
-                </SheetDescription>
+              <SheetHeader className="shrink-0 border-b border-border px-6 py-5 pr-12">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <SheetTitle>{activeMcpDetail.name}</SheetTitle>
+                    <SheetDescription>
+                      {activeMcpDetail.tokensSource === 'measured'
+                        ? t('skillsMcp.mcpSheetDescMeasured', {
+                            transport: activeMcpDetail.transport || 'stdio',
+                            count: activeMcpDetail.toolCount ?? 0,
+                            tokens: (activeMcpDetail.schemaTokens ?? 0).toLocaleString(),
+                          })
+                        : t('skillsMcp.mcpSheetDesc', {
+                            transport: activeMcpDetail.transport || 'stdio',
+                            tokens: mcpPerServer,
+                          })}
+                    </SheetDescription>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+                    disabled={probingMcp}
+                    onClick={() => onProbeMcp(activeMcpDetail.name)}
+                  >
+                    <RefreshCw className={`h-3 w-3 ${probingMcp ? 'animate-spin' : ''}`} />
+                    {t('skillsMcp.reprobe')}
+                  </Button>
+                </div>
               </SheetHeader>
 
-              <div className="flex flex-1 flex-col gap-5 px-6 py-5">
+              <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
+                <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/30 p-3 text-xs">
+                  <div>
+                    <div className="text-muted-foreground">{t('skillsMcp.fullSchemaCol')}</div>
+                    <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                      {activeMcpDetail.tokensSource === 'measured'
+                        ? `${(activeMcpDetail.schemaTokens ?? 0).toLocaleString()} ${t('overview.tokens')}`
+                        : `~${mcpPerServer} ${t('overview.tokens')} (${t('skillsMcp.estimatedTag')})`}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-muted-foreground">{t('skillsMcp.toolsCol')}</div>
+                    <div className="mt-0.5 font-mono font-semibold tabular-nums">
+                      {activeMcpDetail.tokensSource === 'measured'
+                        ? `~${(activeMcpDetail.deferredTokens ?? 0).toLocaleString()} ${t('overview.tokens')} · ${activeMcpDetail.toolCount ?? 0}`
+                        : t('skillsMcp.notProbed')}
+                    </div>
+                  </div>
+                </div>
+
+                {activeMcpDetail.tokensSource === 'error' && activeMcpDetail.probeError && (
+                  <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-muted-foreground">
+                    {activeMcpDetail.probeError}
+                  </div>
+                )}
+
+                {activeMcpDetail.tools && activeMcpDetail.tools.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-medium text-muted-foreground">
+                      {t('skillsMcp.includedTools', { count: activeMcpDetail.tools.length })}
+                    </div>
+                    <div className="max-h-52 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                      {activeMcpDetail.tools.map((tool) => (
+                        <div key={tool.name} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+                          <span className="min-w-0 truncate font-mono text-foreground" title={tool.description || tool.name}>
+                            {tool.name}
+                          </span>
+                          <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
+                            {tool.tokens.toLocaleString()} {t('overview.tokens')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="space-y-3 text-xs">
                   {activeMcpDetail.url && (
                     <div>
@@ -627,25 +880,7 @@ export function SkillsMcpView({
                   )}
                 </div>
 
-                <div className="space-y-2">
-                  <div className="text-xs font-medium text-muted-foreground">{t('skillsMcp.enabledPerTool')}</div>
-                  <div className="divide-y divide-border rounded-lg border border-border">
-                    {installedRuntimes.map((rt) => {
-                      const enabled = !isDenied(activeMcpDetail.deniedRuntimes, rt.name)
-                      const key = `mcp:${activeMcpDetail.name}:${rt.name}`
-                      return (
-                        <div key={rt.name} className="flex items-center justify-between px-3 py-2 text-xs">
-                          <span>{formatRuntimeName(rt.name)}</span>
-                          <Switch
-                            checked={enabled}
-                            disabled={pendingKeys.has(key)}
-                            onCheckedChange={(checked) => handleToggle('mcp', activeMcpDetail.name, rt.name, checked)}
-                          />
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
+                {renderPerToolControls('mcp', activeMcpDetail.name, activeMcpDetail.deniedRuntimes)}
               </div>
 
               <div className="mt-auto flex items-center justify-end border-t border-border px-6 py-4">

@@ -125,8 +125,29 @@ interface MarkdownPreviewProps {
   className?: string
 }
 
+function stripInternalCommentMarkers(markdown: string): string {
+  const lines = markdown.split('\n')
+  const out: string[] = []
+  let inFence = false
+  for (const line of lines) {
+    if (line.trim().startsWith('```')) {
+      inFence = !inFence
+      out.push(line)
+      continue
+    }
+    if (!inFence && /^\s*<!--\s*(?:agentsync|managed):[^>]*-->\s*$/i.test(line)) {
+      continue
+    }
+    out.push(line)
+  }
+  return out.join('\n')
+}
+
 export function MarkdownPreview({ content, currentPath = 'AGENTS.md', onNavigateDoc, className = '' }: MarkdownPreviewProps) {
-  const { fields, body } = useMemo(() => parseFrontmatter(content), [content])
+  const { fields, body } = useMemo(() => {
+    const parsed = parseFrontmatter(content)
+    return { fields: parsed.fields, body: stripInternalCommentMarkers(parsed.body) }
+  }, [content])
 
   const components = useMemo(
     () => ({

@@ -4,6 +4,7 @@ import type {
   DocFileResponse,
   DocGraphResponse,
   InspectResponse,
+  MCPServerInspect,
   ResourcePolicy,
   RunReport,
   SyncPolicy,
@@ -83,6 +84,13 @@ export const api = {
   deleteMcp(name: string): Promise<DeleteResourceResponse> {
     return requestJSON<DeleteResourceResponse>(`/api/mcp/${encodeURIComponent(name)}`, {
       method: 'DELETE',
+    })
+  },
+
+  probeMcp(name?: string): Promise<{ ok: boolean; servers: MCPServerInspect[] }> {
+    return requestJSON<{ ok: boolean; servers: MCPServerInspect[] }>('/api/mcp/probe', {
+      method: 'POST',
+      body: JSON.stringify(name ? { name } : {}),
     })
   },
 
@@ -197,5 +205,19 @@ export function applyPolicyToggle(
   }
   section.targets = targets
   next[kind] = section
+  return next
+}
+
+export function applyPolicyToggleAll(
+  current: SyncPolicy,
+  kind: 'skills' | 'mcp',
+  itemName: string,
+  runtimeNames: string[],
+  enable: boolean,
+): SyncPolicy {
+  let next = clonePolicy(current)
+  for (const rt of runtimeNames) {
+    next = applyPolicyToggle(next, kind, itemName, rt, enable)
+  }
   return next
 }

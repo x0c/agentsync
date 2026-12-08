@@ -1,5 +1,9 @@
 **语言：** [English](README.md) | 简体中文
 
+<p>
+  <img src="docs/images/icon.png" alt="AgentSync 图标" width="72" height="72" />
+</p>
+
 # agentsync
 
 **一条命令，统一管理 AI 工具的规则、Skills 和 MCP 配置。**

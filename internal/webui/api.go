@@ -36,6 +36,7 @@ func (a *apiHandler) register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/policy", a.requireSameOrigin(a.handleWritePolicy))
 	mux.HandleFunc("DELETE /api/skills/{name}", a.requireSameOrigin(a.handleDeleteSkill))
 	mux.HandleFunc("DELETE /api/mcp/{name}", a.requireSameOrigin(a.handleDeleteMCP))
+	mux.HandleFunc("POST /api/mcp/probe", a.requireSameOrigin(a.handleProbeMCP))
 	mux.HandleFunc("POST /api/sync/check", a.requireSameOrigin(a.handleSyncCheck))
 	mux.HandleFunc("POST /api/sync/apply", a.requireSameOrigin(a.handleSyncApply))
 	mux.HandleFunc("POST /api/sync/adopt", a.requireSameOrigin(a.handleSyncAdopt))
@@ -640,4 +641,23 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 
 func writeJSONError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"error": msg})
+}
+
+func (a *apiHandler) handleProbeMCP(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	// Allow empty body to probe all servers.
+	if r.Body != nil {
+		_ = decodeJSONBody(r, &req)
+	}
+	servers, err := agentsync.ProbeMCPServers(r.Context(), req.Name)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"servers": servers,
+	})
 }

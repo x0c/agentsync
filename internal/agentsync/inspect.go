@@ -80,14 +80,21 @@ type SkillInspect struct {
 
 // MCPServerInspect describes one canonical MCP server without exposing secret values.
 type MCPServerInspect struct {
-	Name           string   `json:"name"`
-	Transport      string   `json:"transport"`
-	Command        string   `json:"command,omitempty"`
-	Args           []string `json:"args,omitempty"`
-	URL            string   `json:"url,omitempty"`
-	EnvKeys        []string `json:"envKeys,omitempty"`
-	HeaderKeys     []string `json:"headerKeys,omitempty"`
-	DeniedRuntimes []string `json:"deniedRuntimes,omitempty"`
+	Name           string           `json:"name"`
+	Transport      string           `json:"transport"`
+	Command        string           `json:"command,omitempty"`
+	Args           []string         `json:"args,omitempty"`
+	URL            string           `json:"url,omitempty"`
+	EnvKeys        []string         `json:"envKeys,omitempty"`
+	HeaderKeys     []string         `json:"headerKeys,omitempty"`
+	DeniedRuntimes []string         `json:"deniedRuntimes,omitempty"`
+	ToolCount      int              `json:"toolCount,omitempty"`
+	SchemaTokens   int              `json:"schemaTokens,omitempty"`
+	DeferredTokens int              `json:"deferredTokens,omitempty"`
+	TokensSource   string           `json:"tokensSource,omitempty"`
+	ProbedAt       string           `json:"probedAt,omitempty"`
+	ProbeError     string           `json:"probeError,omitempty"`
+	Tools          []MCPToolInspect `json:"tools,omitempty"`
 }
 
 // BackupSessionInspect summarizes one recoverable non-empty backup snapshot.
@@ -110,6 +117,10 @@ type EffectiveContextInspect struct {
 	RepoTokens              int      `json:"repoTokens"`
 	SkillsDescriptionTokens int      `json:"skillsDescriptionTokens"`
 	EstimatedMCPTokens      int      `json:"estimatedMcpTokens"`
+	FullMCPSchemaTokens     int      `json:"fullMcpSchemaTokens"`
+	MCPLoadMode             string   `json:"mcpLoadMode"`
+	MeasuredMCPCount        int      `json:"measuredMcpCount"`
+	EffectiveMCPToolCount   int      `json:"effectiveMcpToolCount"`
 	TotalEstimatedTokens    int      `json:"totalEstimatedTokens"`
 	AntigravityParts        int      `json:"antigravityParts,omitempty"`
 	WindsurfChars           int      `json:"windsurfChars,omitempty"`
@@ -311,6 +322,7 @@ func Inspect(opts InspectOptions) (InspectReport, error) {
 			canonicalServers = sortedMCPServers(parsed)
 		}
 	}
+	probeCache := loadMCPProbeCache(root)
 	for _, srv := range canonicalServers {
 		var denied []string
 		for _, rtName := range installedMCPRuntimes {
@@ -318,7 +330,7 @@ func Inspect(opts InspectOptions) (InspectReport, error) {
 				denied = append(denied, rtName)
 			}
 		}
-		report.MCPServers = append(report.MCPServers, MCPServerInspect{
+		rec := MCPServerInspect{
 			Name:           srv.Name,
 			Transport:      srv.inferredType(),
 			Command:        srv.Command,
@@ -327,14 +339,16 @@ func Inspect(opts InspectOptions) (InspectReport, error) {
 			EnvKeys:        sortedMapKeys(srv.Env),
 			HeaderKeys:     sortedMapKeys(srv.Headers),
 			DeniedRuntimes: denied,
-		})
+		}
+		applyMCPProbeCache(&rec, srv, probeCache)
+		report.MCPServers = append(report.MCPServers, rec)
 	}
 
 	report.Backups = listBackupSessions(root)
 	report.MergeDrafts = listMergeDrafts(root)
 
 	if strings.TrimSpace(opts.Runtime) != "" {
-		eff, err := buildEffectiveContext(opts.Runtime, opts.Repo, sourceData, overlays, report.Skills, canonicalServers, policy, cfg.Targets)
+		eff, err := buildEffectiveContext(opts.Runtime, opts.Repo, sourceData, overlays, report.Skills, canonicalServers, report.MCPServers, policy, cfg.Targets)
 		if err != nil {
 			return report, err
 		}
@@ -351,6 +365,7 @@ func buildEffectiveContext(
 	overlays map[string]string,
 	skills []SkillInspect,
 	servers []mcpServer,
+	mcpInspects []MCPServerInspect,
 	policy SyncPolicy,
 	targets []Target,
 ) (*EffectiveContextInspect, error) {
@@ -437,13 +452,47 @@ func buildEffectiveContext(
 		eff.Warnings = append(eff.Warnings, "Codex also reads ~/.agents/skills; directory filtering alone does not hide skills exposed via the shared root")
 	}
 
-	// Effective MCP servers (rough heuristic: ~350 tokens per server tool definitions)
+	// Effective MCP servers: account for each runtime's default loading strategy
+	// (deferred tool search / lazy index vs. eager upfront full schema injection).
+	mcpByName := make(map[string]MCPServerInspect, len(mcpInspects))
+	for _, m := range mcpInspects {
+		mcpByName[strings.ToLower(m.Name)] = m
+	}
+	loadMode := runtimeMCPLoadMode(matchedTarget.Name)
 	keptMCP, droppedMCP := filterServersForPolicy(servers, policy.MCP, matchedTarget.Name)
+	startupMCPTotal := 0
+	fullMCPTotal := 0
+	measuredCount := 0
+	totalTools := 0
 	for _, srv := range keptMCP {
 		eff.EffectiveMCP = append(eff.EffectiveMCP, srv.Name)
+		if rec, ok := mcpByName[strings.ToLower(srv.Name)]; ok && rec.TokensSource == "measured" {
+			measuredCount++
+			totalTools += rec.ToolCount
+			fullMCPTotal += rec.SchemaTokens
+			if loadMode == "deferred" {
+				startupMCPTotal += rec.DeferredTokens
+			} else {
+				startupMCPTotal += rec.SchemaTokens
+			}
+		} else {
+			fullMCPTotal += 350
+			if loadMode == "deferred" {
+				startupMCPTotal += 40
+			} else {
+				startupMCPTotal += 350
+			}
+		}
 	}
 	eff.FilteredMCP = append(eff.FilteredMCP, droppedMCP...)
-	eff.EstimatedMCPTokens = len(eff.EffectiveMCP) * 350
+	eff.MCPLoadMode = loadMode
+	eff.EstimatedMCPTokens = startupMCPTotal
+	eff.FullMCPSchemaTokens = fullMCPTotal
+	eff.MeasuredMCPCount = measuredCount
+	eff.EffectiveMCPToolCount = totalTools
+	if lower == "windsurf" && totalTools > 100 {
+		eff.Warnings = append(eff.Warnings, fmt.Sprintf("Windsurf caps active MCP tools at 100 (%d tools across enabled servers); extra tools are truncated", totalTools))
+	}
 
 	eff.TotalEstimatedTokens = eff.GlobalTokens + eff.OverlayTokens + eff.RepoTokens + eff.SkillsDescriptionTokens + eff.EstimatedMCPTokens
 	return eff, nil

@@ -45,6 +45,12 @@ export interface SkillInspect {
   deniedRuntimes?: string[]
 }
 
+export interface MCPToolInspect {
+  name: string
+  description?: string
+  tokens: number
+}
+
 export interface MCPServerInspect {
   name: string
   transport: string
@@ -54,6 +60,13 @@ export interface MCPServerInspect {
   envKeys?: string[]
   headerKeys?: string[]
   deniedRuntimes?: string[]
+  toolCount?: number
+  schemaTokens?: number
+  deferredTokens?: number
+  tokensSource?: 'measured' | 'estimated' | 'error'
+  probedAt?: string
+  probeError?: string
+  tools?: MCPToolInspect[]
 }
 
 export interface TargetPolicy {
@@ -91,6 +104,10 @@ export interface EffectiveContextInspect {
   repoTokens: number
   skillsDescriptionTokens: number
   estimatedMcpTokens: number
+  fullMcpSchemaTokens?: number
+  mcpLoadMode?: 'deferred' | 'eager'
+  measuredMcpCount?: number
+  effectiveMcpToolCount?: number
   totalEstimatedTokens: number
   antigravityParts?: number
   windsurfChars?: number
