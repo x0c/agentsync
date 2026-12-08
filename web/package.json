@@ -12,7 +12,7 @@
   "dependencies": {
     "@codemirror/lang-markdown": "^6.3.2",
     "@uiw/react-codemirror": "^4.23.12",
-    "@x0c/ui": "https://github.com/x0c/web-ui-kit/releases/download/v0.5.0/x0c-ui-0.5.0.tgz",
+    "@x0c/ui": "https://github.com/x0c/web-ui-kit/releases/download/v0.5.2/x0c-ui-0.5.2.tgz",
     "lucide-react": "^1.78.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
