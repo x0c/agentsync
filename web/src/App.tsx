@@ -115,9 +115,24 @@ export function App() {
     void loadInspect(selectedRuntime, repoPath)
   }, [loadInspect, selectedRuntime, repoPath])
 
-  // Live SSE updates when files change externally
+  // Live SSE updates when files change externally, and auto-reload if server version changes
+  const serverVersionRef = useRef<string | null>(null)
   useEffect(() => {
     const es = new EventSource('/api/events')
+    es.addEventListener('ready', (ev) => {
+      try {
+        const parsed = JSON.parse((ev as MessageEvent).data) as { version?: string }
+        if (parsed.version) {
+          if (serverVersionRef.current && serverVersionRef.current !== parsed.version) {
+            window.location.reload()
+            return
+          }
+          serverVersionRef.current = parsed.version
+        }
+      } catch {
+        // ignore legacy ready payloads
+      }
+    })
     es.addEventListener('changed', () => {
       void loadInspect(selectedRuntime, repoPath)
     })

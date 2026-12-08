@@ -12,6 +12,20 @@ the named acceptance is done.
 
 ### 简体中文
 
+## 1.8.1
+
+### English
+
+- Stop keeping `agentsync ui` resident in the background: the local WebUI server now tracks active SSE browser tabs and automatically exits 30 seconds after all tabs close, freeing memory when not in use.
+- Fix stale WebUI after upgrading `agentsync`: launching `agentsync ui` now checks the running server's version and automatically replaces an outdated instance (via graceful `POST /api/shutdown` or legacy PID termination) instead of reusing it.
+- Serve non-hashed WebUI entry assets (`index.html`, favicons) with `Cache-Control: no-store, no-cache, must-revalidate` and automatically reload open browser tabs if the SSE `ready` event reports a new server version.
+
+### 简体中文
+
+- 移除 `agentsync ui` 后台常驻行为：本地 WebUI 服务实时追踪活跃的 SSE 浏览器标签页，所有标签页关闭且空闲 30 秒后自动退出并释放内存。
+- 根治升级 `agentsync` 后打开 WebUI 仍显示旧版的问题：再次运行 `agentsync ui` 时会校验已运行服务的版本号，版本不一致时自动优雅关闭旧实例（优先调用 `POST /api/shutdown`，兼容旧版本则按 PID 终止）并启动新版。
+- 为非哈希入口资源（`index.html`、网站图标）增加 `Cache-Control: no-store, no-cache, must-revalidate` 响应头，并在 SSE `ready` 事件检测到服务端版本变更时自动刷新已打开的浏览器标签页。
+
 ## 1.8.0
 
 ### English

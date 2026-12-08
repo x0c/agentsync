@@ -19,7 +19,10 @@ import (
 )
 
 type apiHandler struct {
-	version string
+	version    string
+	onShutdown func()
+	onSSEStart func()
+	onSSEEnd   func()
 }
 
 func newAPIHandler(version string) *apiHandler {
@@ -28,6 +31,7 @@ func newAPIHandler(version string) *apiHandler {
 
 func (a *apiHandler) register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/health", a.handleHealth)
+	mux.HandleFunc("POST /api/shutdown", a.requireSameOrigin(a.handleShutdown))
 	mux.HandleFunc("GET /api/inspect", a.handleInspect)
 	mux.HandleFunc("GET /api/docs", a.handleListDocs)
 	mux.HandleFunc("GET /api/docs/graph", a.handleDocGraph)
@@ -109,6 +113,7 @@ type healthResponse struct {
 	OK      bool   `json:"ok"`
 	Service string `json:"service"`
 	Version string `json:"version"`
+	PID     int    `json:"pid,omitempty"`
 }
 
 func (a *apiHandler) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -116,7 +121,17 @@ func (a *apiHandler) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		OK:      true,
 		Service: agentSyncUIService,
 		Version: a.version,
+		PID:     os.Getpid(),
 	})
+}
+
+func (a *apiHandler) handleShutdown(w http.ResponseWriter, _ *http.Request) {
+	if a.onShutdown == nil {
+		writeJSONError(w, http.StatusNotImplemented, "shutdown not supported")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	go a.onShutdown()
 }
 
 type inspectResponse struct {
@@ -576,12 +591,22 @@ func (a *apiHandler) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
+	if a.onSSEStart != nil {
+		a.onSSEStart()
+		defer func() {
+			if a.onSSEEnd != nil {
+				a.onSSEEnd()
+			}
+		}()
+	}
+
 	root, err := agentsync.ConfigRoot()
 	if err != nil {
 		return
 	}
 	lastSig := configSignature(root)
-	_, _ = fmt.Fprintf(w, "event: ready\ndata: {\"ok\":true}\n\n")
+	readyPayload, _ := json.Marshal(map[string]any{"ok": true, "version": a.version})
+	_, _ = fmt.Fprintf(w, "event: ready\ndata: %s\n\n", readyPayload)
 	flusher.Flush()
 
 	ticker := time.NewTicker(2 * time.Second)
