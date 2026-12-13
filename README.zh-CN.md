@@ -6,24 +6,46 @@
 
 # agentsync
 
-**一条命令，统一管理 AI 工具的规则、Skills 和 MCP 配置。**
+**告别在多个 AI 编程助手之间反复复制粘贴规则、Skill 和 MCP 配置。**
 
-Claude Code、Codex、OpenCode、Gemini CLI、Antigravity、Qwen Code、Copilot CLI、Kimi Code、Grok CLI、Amp、Crush、Goose、Factory Droid、iFlow、Kilo、Pi、dsh、Cursor、Windsurf、Zed、CodeBuddy、Qoder、Junie、Kiro、JoyCode、Aider Desk 共 26 款工具，外加共享的 `~/.agents` 入口，本机只维护一份配置。轻量，单个可执行文件。
+只需在本机 `~/.config/agentsync/` 维护一份配置，就能自动同步到 **26 款 AI 编程助手**（包括 Claude Code、Cursor、Codex、OpenCode、Gemini CLI、Windsurf、Zed 等）以及共享的 `~/.agents` 入口。单个轻量可执行文件，内置本地 Web 界面。
 
 [![CI](https://github.com/x0c/agentsync/actions/workflows/ci.yml/badge.svg)](https://github.com/x0c/agentsync/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/x0c/agentsync)](https://github.com/x0c/agentsync/releases/latest) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-![运行一次 agentsync，同步规则、Skills 和 MCP](docs/images/demo.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ui-demo-dark.gif" />
+  <img src="docs/images/ui-demo-light.gif" alt="AgentSync Web 界面演示 — 查看各 AI 编程助手的启动上下文 Token 构成、浏览文档与知识图谱、按助手开关 Skill 与实测 MCP 工具开销、以及一键回滚同步快照" />
+</picture>
 
-*Claude Code 与 Codex 的真实运行演示；为便于阅读，仅展示部分输出。*
+*内置本地 Web 界面（`agentsync ui`）— 自动适配浅色/深色主题，支持中英双语切换，关闭所有标签页 30 秒后自动退出释放内存。*
 
-> **本地优先设计：** 100% 本地执行 · 零遥测 · 支持 `agentsync --check` 预览变更 · `agentsync --rollback latest` 自动快照回滚。
+> **本地优先设计：** 100% 本地执行 · 零遥测 · 只读预览变更（`agentsync --check`） · 自动备份快照一键回滚（`agentsync --rollback latest`）。
+
+## 核心能力
+
+- **一处维护，全端同步：** 只需维护一份全局 `AGENTS.md`、一个 `skills/` 目录（含脚本与参考资料）和一份 `mcp.json`。`agentsync` 会按各已安装 AI 编程助手的原生格式建立链接或转换配置，未安装的自动跳过。
+- **默认后台自动同步：** 运行一次 `agentsync` 即可完成同步并自动注册轻量后台监听服务（macOS `launchd`、Linux `systemd --user`、Windows 计划任务），后续修改配置自动实时同步。
+- **内置本地 Web 界面与 Token 预算体检：** 运行 `agentsync ui` 即可直观查看每个助手启动时实际加载了多少 Token，支持**实时探测 MCP 工具 Schema**（区分即时加载与延迟加载）、在线编辑 `AGENTS.md` 与文档**知识图谱**，以及按助手可视化开关 Skill 和 MCP。
+- **单助手专属规则与双向同步：** 想只给某一款助手加额外规则，直接放进 `instructions/<runtime>.md`（如 `instructions/cursor.md`）。直接编辑托管副本（如 Cursor `.mdc` 或 Antigravity 分片文件）时，会通过三方合并安全回写，遇到冲突生成草稿，绝不静默覆盖。
+- **安全不丢配置：** 写入前自动合入已有规则、Skill 与 MCP；每次替换前保存带时间戳的独立备份快照；MCP 密钥始终留在本地，Web 界面全程脱敏展示。
+
+<details>
+<summary><strong>支持的 26 款 AI 编程助手（外加共享 <code>~/.agents</code> 入口）</strong></summary>
+
+Claude Code、Codex、OpenCode、Gemini CLI、Antigravity、Qwen Code、Copilot CLI、Kimi Code、Grok CLI、Amp、Crush、Goose、Factory Droid、iFlow、Kilo、Pi、dsh、Cursor、Windsurf、Zed、CodeBuddy、Qoder、Junie、Kiro、JoyCode、Aider Desk，外加共享的 `~/.agents` 入口。
+
+各助手支持范围略有差异，详见 [规则与 Skill 路径](docs/agent_runtime_global_paths.md) 和 [MCP 路径与格式](docs/agent_runtime_mcp_paths.md)。
+
+</details>
 
 ## 安装
 
-**Windows — PowerShell：**
+**支持的平台：** macOS、Linux、Windows（`arm64` / `amd64`）。
 
-```powershell
-irm https://raw.githubusercontent.com/x0c/agentsync/main/install.ps1 | iex
+**macOS / Linux — Homebrew：**
+
+```sh
+brew install --cask x0c/tap/agentsync
 ```
 
 **macOS / Linux — shell：**
@@ -32,133 +54,115 @@ irm https://raw.githubusercontent.com/x0c/agentsync/main/install.ps1 | iex
 curl -fsSL https://raw.githubusercontent.com/x0c/agentsync/main/install.sh | sh
 ```
 
-安装脚本会下载匹配的 Release 压缩包（Windows 为 `agentsync_windows_<arch>.zip`，macOS/Linux 为 `agentsync_<os>_<arch>.tar.gz`），并在安装前校验 SHA-256。`AGENTSYNC_INSTALL_DIR` 可覆盖默认安装目录（Windows 默认为 `%LOCALAPPDATA%\Programs\agentsync\bin`，macOS/Linux 默认为 `~/.local/bin`）；Windows 安装脚本会将其加入用户 PATH。
+**Windows — PowerShell：**
 
-**macOS / Linux — Homebrew：**
-
-```sh
-brew install --cask x0c/tap/agentsync
+```powershell
+irm https://raw.githubusercontent.com/x0c/agentsync/main/install.ps1 | iex
 ```
 
-**任意系统 — Go 1.25.8+：**
+<details>
+<summary>其他安装方式（Go 安装、手动下载二进制、自定义安装目录）</summary>
+
+- **Go 1.25.8+（任意系统）：**
+  ```sh
+  go install github.com/x0c/agentsync@latest
+  ```
+  如有需要，将 Go 的 bin 目录加入 `PATH`（macOS/Linux 通常为 `~/go/bin`；Windows 为 `%USERPROFILE%\go\bin`）。
+- **手动下载预编译二进制：** 前往 [Release 页面](https://github.com/x0c/agentsync/releases/latest) 下载对应系统的压缩包（附带 SHA-256 校验和），解压后放入 `PATH` 即可。
+- **自定义安装路径：** shell 与 PowerShell 安装脚本均会在安装前校验 SHA-256。可通过 `AGENTSYNC_INSTALL_DIR` 覆盖默认目录（macOS/Linux 默认为 `~/.local/bin`；Windows 默认为 `%LOCALAPPDATA%\Programs\agentsync\bin`，脚本会自动加入用户 `PATH`）。
+
+</details>
+
+## 快速上手
+
+### 1. 预览并同步现有配置
 
 ```sh
-go install github.com/x0c/agentsync@latest
+agentsync --check   # 只预览变更，不修改任何文件
+agentsync           # 执行同步，并开启后台自动同步
 ```
 
-如有需要，将 Go 的 bin 目录加入 PATH（通常为 `~/go/bin`；Windows 为 `%USERPROFILE%\go\bin`）。
+![运行一次 agentsync，同步规则、Skills 和 MCP](docs/images/demo.gif)
 
-**既不用安装脚本也不用 Go：** 下载并解压 [Release 中的可执行文件](https://github.com/x0c/agentsync/releases/latest)，放到 PATH 中即可。支持 macOS 和 Linux（arm64 / amd64），以及 Windows（arm64 / amd64），附带校验和文件。
+*Claude Code 与 Codex 的真实隔离运行演示；为便于阅读，仅展示部分输出。*
 
-## 使用
+首次运行时，`agentsync` 会自动合入你已有的规则、收集完整的 Skill 目录并导入 MCP 服务器配置到 `~/.config/agentsync/`（Windows 为 `%USERPROFILE%\.config\agentsync\`），再按各自原生格式写回或链接到所有已安装的 AI 编程助手。
 
-先预览，再执行：
+此后，你只需维护这四项：
 
-```sh
-agentsync --check
-agentsync
-```
-
-就这一条。它会合并已有规则、收集完整的 Skill 文件夹，并导入 MCP 服务器配置，统一到一个共享目录，再为已安装的工具建立链接或写入对应格式的配置。替换前自动备份，未安装的工具自动跳过。
-
-此后，只需维护 `~/.config/agentsync/`（Windows 为 `%USERPROFILE%\.config\agentsync\`）中的这四项：
-
-| 文件 | 只维护一份的内容 |
+| `~/.config/agentsync/` 中的路径 | 只维护一份的内容 |
 |---|---|
-| `AGENTS.md` | 全局规则 |
-| `skills/` | 完整的 Skill 文件夹，包含脚本与参考资料 |
-| `mcp.json` | MCP 服务器配置 |
-| `instructions/` | 可选的单工具专属片段，例如 `pi.md` |
+| `AGENTS.md` | 所有助手共享的全局规则 |
+| `skills/` | 完整的 Skill 文件夹（包含脚本与参考资料） |
+| `mcp.json` | MCP 服务器配置（自动转换为各助手对应格式） |
+| `instructions/<runtime>.md` | 可选的单助手专属规则片段（例如 `instructions/cursor.md`） |
 
-修改后再运行一次 `agentsync`，也可以使用下方的自动同步。
-
-## Web 界面
-
-想直观查看每个 AI 工具启动时实际加载了多少上下文、在线浏览和编辑规则文档、按工具开关 Skills / MCP，或可视化预览变更与回滚备份，可以直接启动内置的本地 Web 界面：
+### 2. 打开本地 Web 界面
 
 ```sh
 agentsync ui
 ```
 
-默认监听本机 `http://127.0.0.1:3847`（支持 `--addr` 自定义地址、`--no-open` 不自动打开浏览器）。100% 本地运行，支持磁盘变更实时推送（SSE）、`⌘K` / `Ctrl+K` 全局命令面板与浅色/深色主题。
+默认监听本机 `http://127.0.0.1:3847`（支持 `--addr` 自定义地址、`--no-open` 不自动打开浏览器），包含四个核心视图：
 
-![AgentSync Web 界面总览 — 查看各已安装 AI 工具的启动上下文 Token 占用](docs/images/ui-overview.png)
-*总览（Overview）— 在各已安装 AI 工具间切换，直观查看实际的启动上下文 Token 构成（全局规则、单工具专属片段、Skill 索引描述与 MCP 工具 Schema）。*
+- **总览（Overview）：** 在各已安装助手（或指定项目仓库）之间切换，直观查看启动上下文 Token 构成——包括全局规则、单助手专属片段、Skill 索引描述与实测 MCP 工具 Schema。
+- **文档与知识图谱（Docs）：** 浏览与编辑 `AGENTS.md`、单助手片段及关联 `docs/` 文档，提供目录大纲、双向链接、分层知识图谱、单跳聚焦浏览以及断链/孤立文档体检。
+- **Skills 与 MCP：** 点击即可按助手开关单个 Skill 或 MCP（即时保存且支持撤销），支持实时探测 stdio / Streamable HTTP / SSE 协议的 MCP 工具列表与单工具 Token 占比，且绝不暴露环境变量或请求头中的密钥。
+- **同步与历史（Sync & History）：** 执行只读预览、一键切换后台自动同步、处理合并草稿，以及展开查看每次备份快照的文件变更并一键回滚。
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/ui-docs.png" alt="文档阅读器与实时 Markdown 编辑器" />
-      <br />
-      <strong>文档阅读与编辑</strong> — 集中浏览 <code>AGENTS.md</code>、单工具片段与知识库文档，支持阅读 / 编辑 / 分屏模式，以及目录大纲与双向链接。
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/ui-docs-graph.png" alt="文档知识图谱与断链诊断" />
-      <br />
-      <strong>知识图谱与链接体检</strong> — 从 <code>AGENTS.md</code> 沿索引中心展开层级结构，支持单跳聚焦浏览，并自动发现孤立文档与断链。
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/ui-skills.png" alt="Skills 列表与单工具开关抽屉" />
-      <br />
-      <strong>按工具控制 Skills</strong> — 查看每个 Skill 的启动索引 Token 开销，点击即可按工具单独开关同步范围（直接写入 <code>sync-policy.json</code>）。
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/ui-mcp.png" alt="MCP 服务器矩阵与单工具过滤" />
-      <br />
-      <strong>MCP 服务器矩阵</strong> — 一览各服务器的传输方式、启动 Token 估算与按工具过滤状态，且绝不展示敏感环境变量或请求头密钥。
-    </td>
-  </tr>
-</table>
-
-![AgentSync Web 界面同步预览与快照回滚（深色模式）](docs/images/ui-sync-dark.png)
-*同步与历史（深色模式）— 在浏览器中执行 dry-run 预览、一键切换后台自动同步、展开查看每次备份快照的文件变更并一键回滚。*
-
-## 按需使用
+## 常用命令
 
 | 需求 | 命令 |
 |---|---|
-| 只预览，不修改文件 | `agentsync --check` |
-| 管理默认后台自动同步服务 | `agentsync watch <enable\|disable\|status>` |
+| 同步一次并确保后台自动同步运行 | `agentsync` |
+| 只预览变更，不修改文件 | `agentsync --check` |
+| 启动本地 Web 界面 | `agentsync ui [--addr 127.0.0.1:3847] [--no-open]` |
+| 在终端检查各助手生效上下文与 Token | `agentsync inspect [--runtime <name>] [--repo <path>] [--json]` |
+| 管理后台自动同步服务 | `agentsync watch <enable\|disable\|status>` |
 | 在前台持续监听同步 | `agentsync --watch` |
 | 仅单次同步，不注册后台服务 | `agentsync --no-watch` |
-| 还原最近一次备份 | `agentsync --rollback latest` |
+| 还原最近一次备份快照 | `agentsync --rollback latest` |
 | 将项目的 `CLAUDE.md` 链接到 `AGENTS.md` | `agentsync --repo` |
-| 读写共享目录中的 Skill（列出、查看、写入、删除） | `agentsync skill <list\|get\|set\|delete>` |
-| 读写共享目录中的 MCP 服务（列出、查看、写入、删除） | `agentsync mcp <list\|get\|set\|delete>` |
-| 启动本地 Web 管理界面（文档、Skills、MCP、同步历史） | `agentsync ui` |
-| 启动本地 Web 界面 | `agentsync ui [--addr 127.0.0.1:3847] [--no-open]` |
-| 检查各工具实际生效上下文与 Token | `agentsync inspect [--runtime <name>] [--json]` |
+| 在终端读写共享目录中的 Skill | `agentsync skill <list\|get\|set\|delete>` |
+| 安装或移除插件托管的 Skill | `agentsync skill <install\|remove\|status>` |
+| 在终端读写共享目录中的 MCP 服务 | `agentsync mcp <list\|get\|set\|delete>` |
 | 查看版本号 | `agentsync --version` |
 
-后台服务、批量同步仓库、按工具过滤与备份详情，见 [使用指南](docs/AGENTSYNC_GUIDE.md)。
+批量同步仓库（`--all`）、过滤策略、后台服务配置与排错指南，见 [使用指南](docs/AGENTSYNC_GUIDE.md)。
 
-## 几点说明
+## 同步机制与安全保障
 
-- 默认管理**本机的全局配置**；项目文件走独立的仓库模式。
-- 各工具支持的能力不同，详见 [规则与 Skill 支持](docs/agent_runtime_global_paths.md) 和 [MCP 支持](docs/agent_runtime_mcp_paths.md)。
-- 规则与 Skill 尽量使用链接；Cursor 会生成由 `agentsync` 托管的 `.mdc` 规则文件；Antigravity 在主规则不超过 `22,000` 字节时保持符号链接，超过后会自动按结构切分为受托管的 `~/.gemini/AGENTS.md` 与 `~/.gemini/config/rules/agentsync-part-*.md`（带 `trigger: always_on`），以避开 Antigravity 单文件 `24,000` 字节截断上限；Windows 下 Skill 目录优先建符号链接，其次用 NTFS 目录联接（junction），否则报错并提示开启 Windows 开发者模式。另见 [Cursor 规则加载限制](docs/AGENTSYNC_GUIDE.md#cursor-rules-visible-in-settings-but-absent-from-the-prompt)。
-- 可用共享目录旁的 `sync-policy.json` 按工具过滤服务器、Skill 或规则，详见 [过滤配置](docs/AGENTSYNC_GUIDE.md#global-synchronization)。过滤不会删除源文件中的内容。
-- 只想让某个工具多看到一段规则时，在 `instructions/<runtime>.md` 写片段（例如 `instructions/pi.md`）：`agentsync` 会把它以标记块追加在主规则之后，并为该工具写入受托管的副本而不是链接，这段限制只作用于需要它的那个工具。没有片段的工具仍保持链接。Cursor 保留 `alwaysApply` frontmatter；Windsurf 的 `global_rules.md` 超过 6,000 字符时会给出警告。详见 [单工具专属规则](docs/AGENTSYNC_GUIDE.md#per-tool-instruction-fragments)。
-- 可以直接修改共享目录中的 `AGENTS.md`，也可以直接修改受托管的指令副本（如带专属片段的 `~/.pi/agent/AGENTS.md`、Cursor `.mdc` 或 Antigravity 拆分文件）：`agentsync` 与 `agentsync --watch` 会基于上次同步基线执行三方合并，把公共正文回写到 `AGENTS.md`、把专属片段回写到 `instructions/<runtime>.md`，遇到同位置冲突时生成合并草稿并停在 `blocked`，不会静默覆盖。MCP 配置仍只从 `mcp.json` 向外同步；`mcp.json` 可能含令牌与本机路径，请保留在本机。仅当配置目录已经是 Git 仓库（含 `.git`）或 Syncthing 文件夹（含 `.stfolder`）时，才会写入保护 `mcp.json` 的 `.gitignore` / `.stignore` 条目。
-- 安全检查会拒绝不支持的参数、无效 MCP 条目和不安全的 Skill 目录重叠。生成副本前先合入用户自写的个性化规则；同名的 Codex 服务器保留各自的本地限制与认证配置。回滚机制采用防冲突的独立备份快照，且 `--rollback latest` 会自动跳过无文件变更的空记录。详见 [内容保留边界](docs/AGENTSYNC_KNOWLEDGE_BASE.md)。
+- **默认管理全局配置：** `agentsync` 默认管理本机全局配置；项目级 `CLAUDE.md` / `AGENTS.md` 同步通过独立的 `agentsync --repo` 完成。
+- **自动适配格式与体积限制：** 能用软链接的地方尽量用软链接；遇到格式或长度限制自动适配——例如为 Cursor 生成带 `alwaysApply` 的 `.mdc` 规则，在 Antigravity 主规则超过 22 KB 时自动分片以避开其 24 KB 单文件截断上限。
+- **独立备份与本地隐私：** 每次覆盖前都会生成防冲突的独立备份快照（`--rollback latest` 自动跳过无变更的空记录）。`mcp.json` 仅由本机向外单向同步，防止令牌或本机路径外泄。
 
-遇到问题或希望支持新工具？[提交 Issue](https://github.com/x0c/agentsync/issues)，附上工具名称、系统和脱敏输出。贡献规范见 [AGENTS.md](AGENTS.md)。
+<details>
+<summary><strong>深入了解底层细节（三方合并、按助手过滤、Windows 链接、边界限制）</strong></summary>
+
+- **按助手过滤（`sync-policy.json`）：** 可按助手单独排除指定的 MCP 服务、Skill 或规则，且不会删除源文件中的任何内容。详见 [过滤配置](docs/AGENTSYNC_GUIDE.md#global-synchronization)。
+- **单助手专属规则片段（`instructions/<runtime>.md`）：** 会以标记块追加在主规则之后，并为该助手写入托管副本，其他无片段的助手仍保持链接。Cursor 保留 `alwaysApply` frontmatter；Windsurf 超过 6,000 字符上限时会给出警告。详见 [单助手专属规则](docs/AGENTSYNC_GUIDE.md#per-tool-instruction-fragments)。
+- **双向三方合并：** 直接修改托管副本（如带专属片段的目标文件、Cursor `.mdc` 或 Antigravity 拆分文件）时，会基于上次同步基线执行三方合并：公共正文回写到 `AGENTS.md`，专属片段回写到 `instructions/<runtime>.md`；同位置冲突时生成可审核的合并草稿（`agentsync --adopt <draft>`），不会静默覆盖。
+- **Windows 链接策略：** Skill 目录优先创建符号链接，其次回退为 NTFS 目录联接（junction）；若两者均不可用，会明确报错并提示开启 Windows 开发者模式。
+- **Git / Syncthing 忽略保护：** 仅当 `~/.config/agentsync/` 本身已是 Git 仓库（含 `.git`）或 Syncthing 文件夹（含 `.stfolder`）时，才会写入保护 `mcp.json` 的 `.gitignore` / `.stignore` 条目。
+- **内容保留边界：** 混合配置文件中的无关设置（如 Codex 同名服务器的本地限制与认证项）会被完整保留。详见 [内容保留边界](docs/AGENTSYNC_KNOWLEDGE_BASE.md) 与 [Cursor 规则加载限制](docs/AGENTSYNC_GUIDE.md#cursor-rules-visible-in-settings-but-absent-from-the-prompt)。
+
+</details>
+
+遇到问题或希望支持新的 AI 编程助手？欢迎 [提交 Issue](https://github.com/x0c/agentsync/issues)，附上助手名称、操作系统和脱敏输出。贡献规范见 [AGENTS.md](AGENTS.md)。
 
 ## 常见问题
 
-### 如何在 Claude Code、Cursor、Codex 和 Windsurf 之间同步 `CLAUDE.md`、`AGENTS.md`、Skills 与 MCP 配置？
+### 如何在 Claude Code、Cursor、Codex 和 Windsurf 之间同步 `CLAUDE.md`、`AGENTS.md`、Skill 与 MCP 配置？
 
-只需维护 `~/.config/agentsync/` 中的一份共享配置（`AGENTS.md`、`skills/`、`mcp.json` 以及可选的 `instructions/<runtime>.md`），先用 `agentsync --check` 预览变更，再运行 `agentsync` 或 `agentsync --watch` 自动同步；在项目仓库内可运行 `agentsync --repo` 将 `CLAUDE.md` 链接到 `AGENTS.md`。
+只需在 `~/.config/agentsync/` 维护一份配置（`AGENTS.md`、`skills/`、`mcp.json` 以及可选的 `instructions/<runtime>.md`），先用 `agentsync --check` 预览变更，再运行 `agentsync` 完成同步并开启后台自动同步；在单个项目仓库内可运行 `agentsync --repo` 将 `CLAUDE.md` 链接到 `AGENTS.md`。
 
-### `agentsync` 会修改我的现有配置吗？会不会上传 `mcp.json` 里的密钥？
+### `agentsync` 会破坏我的现有配置吗？会不会上传 `mcp.json` 里的密钥？
 
-会先备份再写入，且绝对不会上传任何内容。`agentsync` 100% 本地执行、零遥测，不向外部上传规则或令牌；每次覆盖前都会生成防冲突备份快照，可通过 `agentsync --rollback latest` 恢复，`--check` 模式可只预览不写盘。
+不会。`agentsync` 100% 本地执行、零遥测，绝不上传规则、Skill 或 MCP 令牌；写入前会合入已有内容，覆盖前自动保存独立备份快照（随时可用 `agentsync --rollback latest` 恢复），也可先用 `agentsync --check` 只读预览。
 
-### `x0c/agentsync` 与手动建软链接有什么区别？
+### `agentsync` 与手动建软链接有什么区别？
 
-手动软链接无法应对不同工具的格式差异与体积限制。`agentsync` 会自动为 Cursor 生成带 `alwaysApply` 的 `.mdc` 规则、在 Antigravity 超过 24 KB 时自动分片、处理 Windows 符号链接与目录联接、支持单工具专属片段 `instructions/<runtime>.md`，并通过 `sync-policy.json` 按工具过滤条目。
+手动软链接无法应对不同 AI 编程助手的格式差异与体积限制。`agentsync` 会自动为 Cursor 生成带 `alwaysApply` 的 `.mdc` 规则、在 Antigravity 超过 24 KB 时自动分片、处理 Windows 符号链接与目录联接、自动在 JSON/TOML/YAML 之间转换 MCP 配置、支持单助手规则片段与策略过滤，并内置本地 Web 界面直观检查启动上下文 Token 占用。
 
 ## 🧩 AI 编程工具链里的相关工具
 
