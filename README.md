@@ -6,24 +6,46 @@
 
 # agentsync
 
-**One command to share rules, skills, and MCP configs across your AI tools.**
+**Stop copy-pasting rules, skills, and MCP configs between AI coding agents.**
 
-Keep one copy across Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Qwen Code, Copilot CLI, Kimi Code, Grok CLI, Amp, Crush, Goose, Factory Droid, iFlow, Kilo, Pi, dsh, Cursor, Windsurf, Zed, CodeBuddy, Qoder, Junie, Kiro, JoyCode, and Aider Desk, plus the shared `~/.agents` entry. A lightweight standalone binary.
+Maintain one local source of truth in `~/.config/agentsync/` and sync it automatically across **26 AI coding agents** — including Claude Code, Cursor, Codex, OpenCode, Gemini CLI, Windsurf, and Zed — plus the shared `~/.agents` entry. Ships as a single lightweight binary with a built-in local Web UI.
 
 [![CI](https://github.com/x0c/agentsync/actions/workflows/ci.yml/badge.svg)](https://github.com/x0c/agentsync/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/x0c/agentsync)](https://github.com/x0c/agentsync/releases/latest) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-![Run agentsync once to sync rules, skills, and MCP](docs/images/demo.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ui-demo-dark.gif" />
+  <img src="docs/images/ui-demo-light.gif" alt="AgentSync Web UI walkthrough — inspect startup context token budgets, browse docs and knowledge graph, control skills and probed MCP tools per agent, and roll back sync snapshots" />
+</picture>
 
-*A real Claude Code + Codex run; output excerpted for readability.*
+*Built-in local Web UI (`agentsync ui`) — adapts automatically to Light and Dark mode, supports English & Chinese, and exits cleanly 30 seconds after you close the tab.*
 
-> **Local-first by design:** 100% local execution · zero telemetry · dry-run preview (`agentsync --check`) · automatic backup snapshots with `agentsync --rollback latest`.
+> **Local-first by design:** 100% local execution · zero telemetry · read-only preview (`agentsync --check`) · automatic backup snapshots (`agentsync --rollback latest`).
+
+## What it does
+
+- **Edit once, sync everywhere:** Keep one global `AGENTS.md`, one `skills/` directory (including scripts and references), and one `mcp.json`. `agentsync` links or translates them into each installed agent's native format — and skips agents you don't use.
+- **Auto-sync in the background:** Running `agentsync` once syncs immediately and registers a lightweight background watcher (`launchd` on macOS, `systemd --user` on Linux, Scheduled Task on Windows), so future edits stay in sync automatically.
+- **Visual Web UI & token budget inspector:** Run `agentsync ui` to see exactly how many startup tokens each agent loads — including live **MCP tool schema probing** (distinguishing eager vs. deferred loading), a Markdown docs editor with an interactive **Knowledge Graph**, and one-click per-agent Skill/MCP toggles.
+- **Per-agent rules & bidirectional sync:** Need extra rules for just one agent? Drop a file in `instructions/<runtime>.md` (e.g. `instructions/cursor.md`). Direct edits to managed copies (like Cursor `.mdc` or split Antigravity files) merge back safely via three-way merge without silently overwriting conflicts.
+- **Safe on existing configs:** Existing rules, skills, and MCP servers are merged before writing, every replaced file is backed up to a timestamped snapshot, and MCP secrets stay strictly local and redacted in the UI.
+
+<details>
+<summary><strong>Supported AI coding agents (26 runtimes + shared <code>~/.agents</code>)</strong></summary>
+
+Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Qwen Code, Copilot CLI, Kimi Code, Grok CLI, Amp, Crush, Goose, Factory Droid, iFlow, Kilo, Pi, dsh, Cursor, Windsurf, Zed, CodeBuddy, Qoder, Junie, Kiro, JoyCode, and Aider Desk, plus the shared `~/.agents` entry.
+
+Support varies by agent — see [instruction and skill paths](docs/agent_runtime_global_paths.md) and [MCP paths and formats](docs/agent_runtime_mcp_paths.md).
+
+</details>
 
 ## Install
 
-**Windows — PowerShell:**
+**Supported platforms:** macOS, Linux, and Windows (`arm64` / `amd64`).
 
-```powershell
-irm https://raw.githubusercontent.com/x0c/agentsync/main/install.ps1 | iex
+**macOS / Linux — Homebrew:**
+
+```sh
+brew install --cask x0c/tap/agentsync
 ```
 
 **macOS / Linux — shell:**
@@ -32,134 +54,115 @@ irm https://raw.githubusercontent.com/x0c/agentsync/main/install.ps1 | iex
 curl -fsSL https://raw.githubusercontent.com/x0c/agentsync/main/install.sh | sh
 ```
 
-The installers download the matching release archive (`agentsync_windows_<arch>.zip` on Windows, `agentsync_<os>_<arch>.tar.gz` on macOS/Linux) and verify its SHA-256 checksum before installing. `AGENTSYNC_INSTALL_DIR` overrides the default (`%LOCALAPPDATA%\Programs\agentsync\bin` on Windows, `~/.local/bin` on macOS/Linux); the Windows installer adds it to the user PATH.
+**Windows — PowerShell:**
 
-**macOS / Linux — Homebrew:**
-
-```sh
-brew install --cask x0c/tap/agentsync
+```powershell
+irm https://raw.githubusercontent.com/x0c/agentsync/main/install.ps1 | iex
 ```
 
-**Any OS — Go 1.25.8+:**
+<details>
+<summary>Other install options (Go, manual download, custom install directory)</summary>
+
+- **Go 1.25.8+ (any OS):**
+  ```sh
+  go install github.com/x0c/agentsync@latest
+  ```
+  Add Go's bin directory to `PATH` if needed (`~/go/bin` on macOS/Linux; `%USERPROFILE%\go\bin` on Windows).
+- **Manual binary download:** Download and extract a [release archive](https://github.com/x0c/agentsync/releases/latest) (SHA-256 checksums included) and place `agentsync` on `PATH`.
+- **Custom install path:** The shell and PowerShell installers verify SHA-256 checksums before installing. Set `AGENTSYNC_INSTALL_DIR` to override the default (`~/.local/bin` on macOS/Linux; `%LOCALAPPDATA%\Programs\agentsync\bin` on Windows, automatically added to user `PATH`).
+
+</details>
+
+## Quick Start
+
+### 1. Preview and sync your existing configs
 
 ```sh
-go install github.com/x0c/agentsync@latest
+agentsync --check   # preview changes without modifying any files
+agentsync           # sync once and enable background auto-sync
 ```
 
-Add Go's bin directory to PATH if needed (usually `~/go/bin`; `%USERPROFILE%\go\bin` on Windows).
+![Run agentsync once to sync rules, skills, and MCP](docs/images/demo.gif)
 
-**Without an installer or Go:** download and extract a [release binary](https://github.com/x0c/agentsync/releases/latest), then put it on PATH. Available for macOS and Linux (arm64 / amd64), and Windows (arm64 / amd64). Checksums are included.
+*A real isolated Claude Code + Codex run; output excerpted for readability.*
 
-## Run
+On the first run, `agentsync` merges your existing instructions, gathers your skill folders, and imports your MCP servers into `~/.config/agentsync/` (`%USERPROFILE%\.config\agentsync\` on Windows), then writes or links them back to every installed agent.
 
-First preview, then apply:
+From then on, edit only these four locations:
 
-```sh
-agentsync --check
-agentsync
-```
-
-That's it. `agentsync` merges your existing instructions, collects your skill folders, and imports your MCP servers into one shared source — then links or writes them back to each installed tool in its native format. Files replaced during sync are backed up automatically; tools you haven't installed are skipped.
-
-From then on, maintain these files in `~/.config/agentsync/` (`%USERPROFILE%\.config\agentsync\` on Windows):
-
-| File | What you manage once |
+| Path in `~/.config/agentsync/` | What you manage once |
 |---|---|
-| `AGENTS.md` | Global instructions |
-| `skills/` | Complete skill folders, including scripts and references |
-| `mcp.json` | MCP servers |
-| `instructions/` | Optional per-tool fragments such as `pi.md` |
+| `AGENTS.md` | Shared global rules for every agent |
+| `skills/` | Complete skill folders (including scripts and references) |
+| `mcp.json` | MCP servers (translated into each agent's format) |
+| `instructions/<runtime>.md` | Optional extra rules for a single agent (e.g. `instructions/cursor.md`) |
 
-Run `agentsync` again after changes, or use the optional watcher below.
-
-## Web UI
-
-Inspect what each AI tool actually loads at startup, browse and edit your knowledge base, toggle skills and MCP servers per tool, and preview or roll back syncs locally in your browser:
+### 2. Open the local Web UI
 
 ```sh
 agentsync ui
 ```
 
-Opens locally on `http://127.0.0.1:3847` (`--addr` to customize, `--no-open` to skip auto-opening the browser). Runs 100% locally with live file updates, `⌘K` / `Ctrl+K` quick search, and light/dark themes.
+Opens locally at `http://127.0.0.1:3847` (`--addr` to customize, `--no-open` to skip opening the browser). Features include:
 
-![AgentSync Web UI Overview — startup context token budget across installed AI tools](docs/images/ui-overview.png)
-*Overview — switch between installed AI tools to inspect the exact startup context budget (global rules, per-tool overlays, skill index descriptions, and MCP tool schemas).*
+- **Overview:** Switch between installed agents (or a project repo) to see the exact startup context token breakdown across global rules, per-agent overlays, skill index descriptions, and probed MCP tool schemas.
+- **Docs & Knowledge Graph:** Read or edit `AGENTS.md`, per-agent overlays, and linked `docs/` with live outline, backlinks, hierarchy view, 1-hop focus walk, and broken-link/orphan diagnostics.
+- **Skills & MCP:** Toggle individual skills and MCP servers per agent with instant save and Undo, probe live MCP tool schemas (stdio, Streamable HTTP, SSE), and inspect per-tool token counts without exposing secret env/header values.
+- **Sync & History:** Run dry-run previews, toggle the background watcher, adopt merge drafts, and roll back any backup snapshot in one click.
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/ui-docs.png" alt="Docs reader and live Markdown editor" />
-      <br />
-      <strong>Docs Reader &amp; Editor</strong> — browse <code>AGENTS.md</code>, per-tool overlays, and linked knowledge docs with Read, Edit, and Split modes plus live outline and backlinks.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/ui-docs-graph.png" alt="Document Knowledge Graph and link health diagnostics" />
-      <br />
-      <strong>Knowledge Graph &amp; Diagnostics</strong> — explore your docs hierarchy from <code>AGENTS.md</code> through index hubs, walk 1-hop links, and catch orphan or broken links.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/images/ui-skills.png" alt="Skills list with per-tool toggle drawer" />
-      <br />
-      <strong>Per-Tool Skills Control</strong> — inspect startup index token cost for each skill and toggle availability per runtime (writes directly to <code>sync-policy.json</code>).
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/images/ui-mcp.png" alt="MCP Servers matrix with per-tool exclusions" />
-      <br />
-      <strong>MCP Servers Matrix</strong> — view transports, startup token overhead, and per-tool exclusions at a glance without ever exposing secret env or header values.
-    </td>
-  </tr>
-</table>
-
-![AgentSync Web UI Sync and History in dark mode — dry-run preview, background watch, and snapshot rollback](docs/images/ui-sync-dark.png)
-*Sync &amp; History (Dark Mode) — run dry-run previews, toggle the background watcher, inspect changed files in each backup snapshot, and roll back in one click.*
-
-## Optional commands
+## Command Reference
 
 | Need | Command |
 |---|---|
-| Preview without writing | `agentsync --check` |
-| Manage default background watcher | `agentsync watch <enable\|disable\|status>` |
+| Sync once and ensure background auto-sync is running | `agentsync` |
+| Preview changes without writing | `agentsync --check` |
+| Open the local Web UI | `agentsync ui [--addr 127.0.0.1:3847] [--no-open]` |
+| Inspect effective runtime context & tokens in CLI | `agentsync inspect [--runtime <name>] [--repo <path>] [--json]` |
+| Manage background watcher service | `agentsync watch <enable\|disable\|status>` |
 | Run watcher in the foreground | `agentsync --watch` |
-| Sync once without registering watcher | `agentsync --no-watch` |
-| Restore the latest backup | `agentsync --rollback latest` |
+| Sync once without registering background watcher | `agentsync --no-watch` |
+| Restore the latest backup snapshot | `agentsync --rollback latest` |
 | Link a project's `CLAUDE.md` to its `AGENTS.md` | `agentsync --repo` |
-| Read or write canonical skills (list, get, set, delete) | `agentsync skill <list\|get\|set\|delete>` |
-| Read or write canonical MCP servers (list, get, set, delete) | `agentsync mcp <list\|get\|set\|delete>` |
-| Install or remove owner-scoped skills (used by tool plugins) | `agentsync skill <install\|remove\|status>` |
-| Open the local Web UI (docs, skills, MCP, sync history) | `agentsync ui` |
-| Start the local web UI | `agentsync ui [--addr 127.0.0.1:3847] [--no-open]` |
-| Inspect effective runtime context & tokens | `agentsync inspect [--runtime <name>] [--json]` |
+| Manage canonical skills from the CLI | `agentsync skill <list\|get\|set\|delete>` |
+| Install or remove owner-scoped skills (for plugins) | `agentsync skill <install\|remove\|status>` |
+| Manage canonical MCP servers from the CLI | `agentsync mcp <list\|get\|set\|delete>` |
 | Print the version | `agentsync --version` |
 
-See the [workflow guide](docs/AGENTSYNC_GUIDE.md) for background services, batch repository sync, filters, and backup details.
+See the [workflow guide](docs/AGENTSYNC_GUIDE.md) for batch repository sync (`--all`), filtering rules, background service details, and troubleshooting.
 
-## Good to know
+## How Sync & Safety Work
 
-- Default sync manages **global configuration on this machine**. Project files are handled by the separate repository mode.
-- Support varies by tool. See [instruction and skill support](docs/agent_runtime_global_paths.md) and [MCP support](docs/agent_runtime_mcp_paths.md).
-- Instructions and skills use links where possible. Cursor gets a managed `.mdc` rule; Antigravity stays linked up to `22,000` bytes and automatically splits larger canonical `AGENTS.md` files into managed `~/.gemini/AGENTS.md` + `~/.gemini/config/rules/agentsync-part-*.md` parts (`trigger: always_on`) to avoid Antigravity's `24,000`-byte per-file truncation limit. On Windows, skill directories link as a symbolic link first, then an NTFS directory junction, otherwise agentsync reports an error naming Windows Developer Mode. See [Cursor loading limits](docs/AGENTSYNC_GUIDE.md#cursor-rules-visible-in-settings-but-absent-from-the-prompt).
-- Exclude servers, skills, or instructions per tool with a `sync-policy.json` beside the canonical sources; see [filtering](docs/AGENTSYNC_GUIDE.md#global-synchronization). Filtering never removes content from the canonical source.
-- Add rules for one tool only with `instructions/<runtime>.md` (for example `instructions/pi.md`): `agentsync` appends the fragment under a marked block and writes that runtime a managed copy instead of a link, so an extra restriction reaches only the tool that needs it. Tools without a fragment stay linked. Cursor keeps its `alwaysApply` frontmatter, and Windsurf reports a warning above its 6,000-character `global_rules.md` limit. See [per-tool instructions](docs/AGENTSYNC_GUIDE.md#per-tool-instruction-fragments).
-- Edit either the canonical `AGENTS.md` or a managed instruction copy (such as an overlay target like `~/.pi/agent/AGENTS.md`, Cursor `.mdc`, or split Antigravity parts): `agentsync` and `agentsync --watch` reconcile direct edits via three-way merge against the last synced baseline, keeping per-tool overlays isolated from the shared file and writing a merge draft on overlapping conflicts instead of overwriting. MCP configuration remains outward-only from `mcp.json`; keep `mcp.json` local because it may contain tokens and machine-specific paths. `.gitignore` / `.stignore` entries protecting `mcp.json` are written only when the configuration directory is already a Git repository (`.git`) or a Syncthing folder (`.stfolder`).
-- Safety checks reject unsupported arguments, invalid MCP entries, and unsafe skill-directory overlaps. Your own rules are merged in before copies are generated; Codex servers that share a name keep their local restrictions and authentication options. Rollbacks use collision-resistant backup snapshots, and `latest` skips backups with no file changes. See the [preservation boundaries](docs/AGENTSYNC_KNOWLEDGE_BASE.md).
+- **Global by default:** `agentsync` manages global machine-local configs; project repositories are handled separately via `agentsync --repo`.
+- **Smart format handling:** Uses symlinks where possible, and automatically adapts when an agent needs a special format — Cursor receives a managed `.mdc` rule with `alwaysApply`, and large Antigravity rules (> 22 KB) split automatically to avoid its 24 KB per-file truncation limit.
+- **Safe backups & privacy:** Every overwritten file is saved to a collision-resistant snapshot (`--rollback latest` skips no-op backups). `mcp.json` stays local and outward-only so tokens never leak between machines.
 
-Questions or a missing tool? [Open an issue](https://github.com/x0c/agentsync/issues) with the tool name, OS, and redacted output. Contributor instructions: [AGENTS.md](AGENTS.md).
+<details>
+<summary><strong>Under-the-hood details (three-way merge, filtering, Windows links, limits)</strong></summary>
+
+- **Per-agent filtering (`sync-policy.json`):** Exclude specific MCP servers, skills, or instructions for any agent without removing them from the canonical source. See [filtering](docs/AGENTSYNC_GUIDE.md#global-synchronization).
+- **Per-agent instruction fragments (`instructions/<runtime>.md`):** Appends a marked overlay block and writes a managed copy for that agent while keeping other agents symlinked. Cursor preserves `alwaysApply` frontmatter; Windsurf warns above its 6,000-character `global_rules.md` limit. See [per-tool instructions](docs/AGENTSYNC_GUIDE.md#per-tool-instruction-fragments).
+- **Bidirectional three-way merge:** Direct edits to managed copies (such as overlay targets, Cursor `.mdc`, or split Antigravity parts) reconcile cleanly against the last synced baseline. Shared edits flow back to `AGENTS.md`, overlay edits stay in `instructions/<runtime>.md`, and overlapping conflicts produce a reviewable merge draft (`agentsync --adopt <draft>`) instead of overwriting.
+- **Windows links:** Skill directories link via symbolic link first, then NTFS directory junction, and report a clear message naming Windows Developer Mode if neither is available.
+- **Git / Syncthing hygiene:** `.gitignore` / `.stignore` entries protecting `mcp.json` are added only when `~/.config/agentsync/` is already a Git repo (`.git`) or Syncthing folder (`.stfolder`).
+- **Preservation guarantees:** Unrelated settings in mixed config files (including Codex per-server auth/restrictions) are preserved. See [preservation boundaries](docs/AGENTSYNC_KNOWLEDGE_BASE.md) and [Cursor loading limits](docs/AGENTSYNC_GUIDE.md#cursor-rules-visible-in-settings-but-absent-from-the-prompt).
+
+</details>
+
+Questions or a missing agent? [Open an issue](https://github.com/x0c/agentsync/issues) with the agent name, OS, and redacted output. Contributor instructions: [AGENTS.md](AGENTS.md).
 
 ## FAQ
 
 ### How do I keep `CLAUDE.md`, `AGENTS.md`, skills, and MCP configs in sync across Claude Code, Cursor, Codex, and Windsurf?
 
-Maintain one canonical source in `~/.config/agentsync/` (`AGENTS.md`, `skills/`, `mcp.json`, and optional `instructions/<runtime>.md`), preview changes with `agentsync --check`, and apply with `agentsync` or `agentsync --watch`. Inside a project repository, run `agentsync --repo` to link `CLAUDE.md` to `AGENTS.md`.
+Maintain one canonical source in `~/.config/agentsync/` (`AGENTS.md`, `skills/`, `mcp.json`, and optional `instructions/<runtime>.md`), preview with `agentsync --check`, and run `agentsync` (which also enables background auto-sync). Inside a project repository, run `agentsync --repo` to link `CLAUDE.md` to `AGENTS.md`.
 
 ### Is `agentsync` safe to run on existing configs? Does it upload my `mcp.json` secrets?
 
-Yes. `agentsync` executes 100% locally with zero telemetry and never uploads your configurations, rules, or MCP tokens. Every replaced file is saved to a collision-resistant backup snapshot that you can restore via `agentsync --rollback latest`, and `agentsync --check` previews changes without writing.
+Yes. `agentsync` runs 100% locally with zero telemetry and never uploads your rules, skills, or MCP tokens. Existing content is merged before writing, every replaced file is saved in a backup snapshot you can restore via `agentsync --rollback latest`, and `agentsync --check` previews everything read-only.
 
-### How is `x0c/agentsync` different from manual symlinks?
+### How is `agentsync` different from manual symlinks?
 
-Plain symlinks break when tools expect different file formats or enforce size limits. `agentsync` automatically generates Cursor `.mdc` rules with `alwaysApply`, splits Antigravity instructions above its 24 KB limit, handles Windows symbolic links or directory junctions, supports per-tool `instructions/<runtime>.md` fragments, and filters tools via `sync-policy.json`.
+Plain symlinks break when agents require different formats or enforce file-size limits. `agentsync` automatically generates Cursor `.mdc` rules with `alwaysApply`, splits Antigravity rules above its 24 KB limit, handles Windows symlinks/junctions, translates MCP schemas across JSON/TOML/YAML, supports per-agent overlays and filtering, and includes a local Web UI to inspect startup token budgets.
 
 ## 🧩 Related Tools in the AI Coding Suite
 
