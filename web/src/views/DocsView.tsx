@@ -230,7 +230,7 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved, onDirtyCha
       </div>
 
       {rightTab === 'toc' ? (
-        <nav className="max-h-[calc(100vh-160px)] space-y-1 overflow-y-auto border-l border-border pl-3">
+        <nav className="max-h-[calc(100dvh-160px)] space-y-1 overflow-y-auto border-l border-border pl-3">
           {headings.length === 0 ? (
             <p className="text-muted-foreground">{t('docs.noHeadings')}</p>
           ) : (
@@ -248,7 +248,7 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved, onDirtyCha
           )}
         </nav>
       ) : (
-        <div className="max-h-[calc(100vh-160px)] space-y-4 overflow-y-auto">
+        <div className="max-h-[calc(100dvh-160px)] space-y-4 overflow-y-auto">
           <div>
             <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
               {t('docs.referencedBy', { count: localLinks.backlinks.length })}
@@ -337,7 +337,7 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved, onDirtyCha
               className="h-8 w-full text-xs"
             />
           </div>
-          <div className="max-h-[45vh] space-y-4 overflow-y-auto p-2.5 text-xs lg:max-h-[calc(100vh-210px)]">
+          <div className="max-h-[45dvh] space-y-4 overflow-y-auto p-2.5 text-xs lg:max-h-[calc(100dvh-210px)]">
             {groupedDocs.global.length > 0 && (
               <div>
                 <div className="px-2 pb-1 text-[11px] font-medium text-muted-foreground">{t('docs.group.global')}</div>
@@ -464,7 +464,7 @@ export function DocsView({ activePath, onSelectPath, isDark, onSaved, onDirtyCha
                     <MarkdownEditor value={content} onChange={setContent} onSave={handleSave} isDark={isDark} />
                   </Suspense>
                 </div>
-                <div className="min-w-0 max-h-[calc(100vh-220px)] overflow-y-auto rounded-lg border border-border bg-card p-5">
+                <div className="min-w-0 max-h-[calc(100dvh-220px)] overflow-y-auto rounded-lg border border-border bg-card p-5">
                   <MarkdownPreview content={content} currentPath={currentPath} onNavigateDoc={navigateTo} />
                 </div>
               </div>

@@ -261,7 +261,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
             <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               {t('graph.indexHubs', { count: hubs.length })}
             </div>
-            <div className="flex max-h-[calc(100vh-300px)] flex-col gap-2 overflow-y-auto pr-1">
+            <div className="flex max-h-[calc(100dvh-300px)] flex-col gap-2 overflow-y-auto pr-1">
               {hubs.map((hub) => {
                 const active = selectedHub?.id === hub.id
                 return (
@@ -331,7 +331,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
                   className="h-7 w-full text-xs"
                 />
               </div>
-              <div className="max-h-[calc(100vh-345px)] divide-y divide-border overflow-y-auto">
+              <div className="max-h-[calc(100dvh-345px)] divide-y divide-border overflow-y-auto">
                 {hubChildren.length === 0 ? (
                   <div className="px-4 py-8 text-center text-xs text-muted-foreground">{t('graph.noLinkedMatch')}</div>
                 ) : (
@@ -450,7 +450,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
               <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 {t('docs.referencedBy', { count: focusBacklinks.length })}
               </div>
-              <div className="flex max-h-[calc(100vh-330px)] flex-col gap-2 overflow-y-auto pr-1">
+              <div className="flex max-h-[calc(100dvh-330px)] flex-col gap-2 overflow-y-auto pr-1">
                 {focusBacklinks.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
                     {t('graph.noBacklinksHere')}
@@ -520,7 +520,7 @@ export default function DocGraphView({ graph, activePath, onOpenDoc }: DocGraphV
               <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 {t('docs.linksTo', { count: focusOutlinks.length })}
               </div>
-              <div className="flex max-h-[calc(100vh-330px)] flex-col gap-2 overflow-y-auto pr-1">
+              <div className="flex max-h-[calc(100dvh-330px)] flex-col gap-2 overflow-y-auto pr-1">
                 {focusOutlinks.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
                     {t('graph.noOutlinksHere')}

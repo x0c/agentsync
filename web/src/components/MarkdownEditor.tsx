@@ -28,7 +28,7 @@ export default function MarkdownEditor({
   onChange,
   onSave,
   isDark = false,
-  height = 'calc(100vh - 220px)',
+  height = 'calc(100dvh - 220px)',
 }: MarkdownEditorProps) {
   useEffect(() => {
     if (!onSave) return
