@@ -75,6 +75,8 @@ irm https://raw.githubusercontent.com/x0c/agentsync/main/install.ps1 | iex
 
 ## 快速上手
 
+想在安装 CLI 之前先看看 `AGENTS.md`、`skills/` 和 `mcp.json` 如何在各助手之间转换，或预览启动上下文 Token 构成？可以先[在浏览器中直接试用 AgentSync](https://socialistic.ai/zh/skill/agentsync-5163de?utm_source=github&utm_medium=readme&utm_campaign=20261213-static-page-skill-creators&utm_content=hyperlink)（基于示例配置，无需本机安装）。
+
 ### 1. 预览并同步现有配置
 
 ```sh
