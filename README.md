@@ -75,6 +75,8 @@ irm https://raw.githubusercontent.com/x0c/agentsync/main/install.ps1 | iex
 
 ## Quick Start
 
+Want to test how `agentsync` translates `AGENTS.md`, `skills/`, and `mcp.json` across runtimes or preview the startup token breakdown before installing the CLI? [Try AgentSync in your browser](https://socialistic.ai/en/skill/agentsync-5163de?utm_source=github&utm_medium=readme&utm_campaign=20261213-static-page-skill-creators&utm_content=hyperlink) with sample configs (no local install needed).
+
 ### 1. Preview and sync your existing configs
 
 ```sh
