@@ -8,6 +8,19 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+func extractTargetServers(target MCPTarget, data []byte) ([]mcpServer, error) {
+	if target.Name == "kilo" && target.Dialect == "opencode" {
+		// Kilo shares the argv renderer, not OpenCode's v2 envelope.
+		obj, err := unmarshalJSONObject(data)
+		if err != nil {
+			return nil, err
+		}
+		raw, _ := obj["mcp"].(map[string]any)
+		return serversFromMap(raw, "opencode"), nil
+	}
+	return extractMCPServers(target.Dialect, target.Format, data)
+}
+
 func extractMCPServers(dialect, format string, data []byte) ([]mcpServer, error) {
 	if len(strings.TrimSpace(string(data))) == 0 {
 		return []mcpServer{}, nil
@@ -18,6 +31,17 @@ func extractMCPServers(dialect, format string, data []byte) ([]mcpServer, error)
 	case "yaml":
 		return extractGooseYAML(data)
 	default:
+		if dialect == "opencode" {
+			_, obj, err := openCodeDocument(data)
+			if err != nil {
+				return nil, err
+			}
+			layout, err := parseOpenCodeMCP(obj)
+			if err != nil {
+				return nil, err
+			}
+			return serversFromMap(layout.entries, "opencode"), nil
+		}
 		obj, err := unmarshalJSONObject(data)
 		if err != nil {
 			return nil, err
@@ -28,9 +52,6 @@ func extractMCPServers(dialect, format string, data []byte) ([]mcpServer, error)
 
 func extractMCPServersFromJSON(dialect string, obj map[string]any) []mcpServer {
 	switch dialect {
-	case "opencode":
-		raw, _ := obj["mcp"].(map[string]any)
-		return serversFromMap(raw, "opencode")
 	case "amp":
 		raw, _ := obj["amp.mcpServers"].(map[string]any)
 		return serversFromMap(raw, "amp")
@@ -42,6 +63,8 @@ func extractMCPServersFromJSON(dialect string, obj map[string]any) []mcpServer {
 		return extractZed(raw)
 	case "grok":
 		return extractGrok(obj)
+	case "devin":
+		return extractDevin(obj)
 	case "windsurf":
 		raw, _ := obj["mcpServers"].(map[string]any)
 		return serversFromMap(raw, "windsurf")

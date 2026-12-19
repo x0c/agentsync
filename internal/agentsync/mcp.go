@@ -1,7 +1,7 @@
 package agentsync
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -181,7 +181,7 @@ func syncMCPTarget(target MCPTarget, servers []mcpServer, opts Options, dropped 
 	}
 	next, err := applyMCPToFile(target, existing, servers)
 	if err != nil {
-		if isCrushRejected(err) {
+		if isCrushRejected(err) || errors.Is(err, errUnsafeMCPUpdate) {
 			result.Status = "blocked"
 			result.Detail = err.Error()
 			return result, "", nil
@@ -192,20 +192,27 @@ func syncMCPTarget(target MCPTarget, servers []mcpServer, opts Options, dropped 
 		return result, "", fmt.Errorf("apply mcp to %s: %w", target.Path, err)
 	}
 
-	existingServers, extractErr := extractMCPServers(target.Dialect, target.Format, existing)
+	existingServers, extractErr := extractTargetServers(target, existing)
 	if extractErr != nil && target.Mode == "key" && len(existing) > 0 {
 		return result, "", fmt.Errorf("parse existing mcp config %s: %w", target.Path, extractErr)
 	}
-	nextServers, err := extractMCPServers(target.Dialect, target.Format, next)
+	nextServers, err := extractTargetServers(target, next)
 	if err != nil {
 		return result, "", fmt.Errorf("parse rendered mcp config %s: %w", target.Path, err)
 	}
 
-	jsoncOverlay, jsoncPath, err := openCodeJSONCOverlay(target)
-	if err != nil {
-		return result, "", err
+	if target.Name == "opencode" {
+		if err := checkOpenCodeOverlay(target.Path); err != nil {
+			return result, "", err
+		}
 	}
-	matched := extractErr == nil && sameMCPServers(existingServers, nextServers) && !jsoncOverlay
+	matched := extractErr == nil && sameMCPServers(existingServers, nextServers)
+	if target.Dialect == "devin" {
+		matched = sameDevinConfig(existing, next)
+	}
+	if matched && target.Name == "kimi-code" && needsKimiTransportRepair(existing, nextServers) {
+		matched = false
+	}
 	if matched && pathExists(target.Path) {
 		result.Status = "ok"
 		result.Detail = formatFilteredDetail("mcp config", dropped)
@@ -215,11 +222,7 @@ func syncMCPTarget(target MCPTarget, servers []mcpServer, opts Options, dropped 
 	if opts.Check {
 		if pathExists(target.Path) {
 			result.Status = "replaceable"
-			detail := "would update mcp config"
-			if jsoncOverlay {
-				detail = "would update mcp config and clear opencode.jsonc mcp overlay"
-			}
-			result.Detail = formatFilteredDetail(detail, dropped)
+			result.Detail = formatFilteredDetail("would update mcp config", dropped)
 			return result, "", nil
 		}
 		result.Status = "missing"
@@ -240,7 +243,7 @@ func syncMCPTarget(target MCPTarget, servers []mcpServer, opts Options, dropped 
 		result.Detail = formatFilteredDetail("mcp config", dropped)
 	}
 	perm := os.FileMode(0o644)
-	if target.Dialect == "pi" || target.Name == "antigravity" {
+	if target.Dialect == "pi" || target.Dialect == "devin" || target.Name == "antigravity" {
 		perm = 0o600
 	}
 	if existingMode != 0 {
@@ -248,18 +251,6 @@ func syncMCPTarget(target MCPTarget, servers []mcpServer, opts Options, dropped 
 	}
 	if err := writeFileAtomic(target.Path, next, perm); err != nil {
 		return result, backup, err
-	}
-	if jsoncOverlay {
-		jsoncBackup, err := clearOpenCodeJSONCMCP(jsoncPath, opts)
-		if err != nil {
-			return result, backup, err
-		}
-		if jsoncBackup != "" {
-			if backup == "" {
-				backup = jsoncBackup
-			}
-		}
-		result.Detail = formatFilteredDetail("mcp config; cleared opencode.jsonc mcp overlay", dropped)
 	}
 	return result, backup, nil
 }
@@ -288,7 +279,10 @@ func readExistingMCP(path string) ([]byte, os.FileMode, error) {
 
 func loadTargetServers(target MCPTarget) ([]mcpServer, error) {
 	if target.Name == "opencode" {
-		return loadOpenCodeServers(filepath.Dir(target.Path))
+		target = resolveOpenCodeTarget(target)
+		if err := checkOpenCodeOverlay(target.Path); err != nil {
+			return nil, err
+		}
 	}
 	if target.Dialect == "dsh" {
 		data, _, err := readExistingMCP(target.Path)
@@ -308,44 +302,7 @@ func loadTargetServers(target MCPTarget) ([]mcpServer, error) {
 	if len(data) == 0 {
 		return []mcpServer{}, nil
 	}
-	return extractMCPServers(target.Dialect, target.Format, data)
-}
-
-func loadOpenCodeServers(dir string) ([]mcpServer, error) {
-	jsonPath := filepath.Join(dir, "opencode.json")
-	jsoncPath := filepath.Join(dir, "opencode.jsonc")
-	merged := map[string]mcpServer{}
-	names := make([]string, 0)
-	for _, item := range []struct {
-		path   string
-		format string
-	}{
-		{jsonPath, "json"},
-		{jsoncPath, "jsonc"},
-	} {
-		data, _, err := readExistingMCP(item.path)
-		if err != nil {
-			return nil, err
-		}
-		if len(data) == 0 {
-			continue
-		}
-		servers, err := extractMCPServers("opencode", item.format, data)
-		if err != nil {
-			return nil, err
-		}
-		for _, srv := range servers {
-			if _, ok := merged[srv.Name]; !ok {
-				names = append(names, srv.Name)
-			}
-			merged[srv.Name] = srv
-		}
-	}
-	out := make([]mcpServer, 0, len(names))
-	for _, name := range names {
-		out = append(out, merged[name])
-	}
-	return out, nil
+	return extractTargetServers(target, data)
 }
 
 func resolveMCPTarget(target MCPTarget) MCPTarget {
@@ -371,6 +328,8 @@ func resolveMCPTarget(target MCPTarget) MCPTarget {
 		target = resolveKiloTarget(target)
 	case "codebuddy":
 		target = resolveCodeBuddyTarget(target)
+	case "devin":
+		target = resolveDevinTarget(target)
 	case "dsh":
 		home := dshHomeDir()
 		target.Path = filepath.Join(home, "cordis.patch.yml")
@@ -387,6 +346,9 @@ func resolveOpenCodeTarget(target MCPTarget) MCPTarget {
 	jsonPath := filepath.Join(dir, "opencode.json")
 	jsoncPath := filepath.Join(dir, "opencode.jsonc")
 	switch {
+	case pathExists(jsonPath) && pathExists(jsoncPath) && openCodeOnlyJSONC(jsonPath, jsoncPath):
+		target.Path = jsoncPath
+		target.Format = "jsonc"
 	case pathExists(jsonPath):
 		target.Path = jsonPath
 		target.Format = "json"
@@ -444,61 +406,6 @@ func resolveCodeBuddyTarget(target MCPTarget) MCPTarget {
 		target.Mode = "file"
 	}
 	return target
-}
-
-func openCodeJSONCOverlay(target MCPTarget) (bool, string, error) {
-	if target.Name != "opencode" || !strings.HasSuffix(target.Path, "opencode.json") {
-		return false, "", nil
-	}
-	jsoncPath := filepath.Join(filepath.Dir(target.Path), "opencode.jsonc")
-	data, _, err := readExistingMCP(jsoncPath)
-	if err != nil {
-		return false, jsoncPath, err
-	}
-	if len(data) == 0 {
-		return false, jsoncPath, nil
-	}
-	servers, err := extractMCPServers("opencode", "jsonc", data)
-	if err != nil {
-		return false, jsoncPath, err
-	}
-	return len(servers) > 0, jsoncPath, nil
-}
-
-func clearOpenCodeJSONCMCP(path string, opts Options) (string, error) {
-	if opts.Check || !pathExists(path) {
-		return "", nil
-	}
-	existing, perm, err := readExistingMCP(path)
-	if err != nil {
-		return "", err
-	}
-	empty, err := jsonMarshalObject(map[string]any{})
-	if err != nil {
-		return "", err
-	}
-	next, err := setTopLevelJSONKey(stripJSONC(existing), "mcp", empty)
-	if err != nil {
-		return "", err
-	}
-	if len(next) > 0 && next[len(next)-1] != '\n' {
-		next = append(next, '\n')
-	}
-	backup, err := backupFile(path)
-	if err != nil {
-		return "", err
-	}
-	if perm == 0 {
-		perm = 0o644
-	}
-	if err := writeFileAtomic(path, next, perm); err != nil {
-		return backup, err
-	}
-	return backup, nil
-}
-
-func jsonMarshalObject(v any) ([]byte, error) {
-	return json.Marshal(v)
 }
 
 func appendNewline(data []byte) []byte {

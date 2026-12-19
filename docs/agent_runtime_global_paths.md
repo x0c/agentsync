@@ -6,6 +6,8 @@ This table describes agentsync's implemented targets in `defaultGlobalConfig()` 
 
 ## Implemented targets
 
+For instructions and MCP, AgentSync reads absolute `CODEX_HOME` and `COPILOT_HOME` overrides from its own environment. Empty values use the default paths. Relative paths or missing override directories skip those targets without writing to the default profile. Skill paths are unchanged.
+
 A dash means agentsync does not create a dedicated target for that feature. A runtime may still discover shared skills itself. Paths are defaults; Pi and dsh have explicit root handling described below.
 
 | Runtime | Global instruction target | Dedicated skill target |
@@ -29,8 +31,9 @@ A dash means agentsync does not create a dedicated target for that feature. A ru
 | Pi | `<Pi agent dir>/AGENTS.md` | Shared `~/.agents/skills/` entry |
 | dsh (DeepSeek Harness) | `~/.dsh/AGENTS.md` | `~/.dsh/skills/` |
 | Cursor | `~/.cursor/rules/AGENTS.mdc` | `~/.cursor/skills/` |
-| Windsurf | `~/.codeium/windsurf/memories/global_rules.md` | `~/.codeium/windsurf/skills/` |
-| Zed | `~/.config/zed/AGENTS.md` | Shared `~/.agents/skills/` entry |
+| Windsurf (legacy Cascade) | `~/.codeium/windsurf/memories/global_rules.md` | `~/.codeium/windsurf/skills/` |
+| Devin Local | `~/.devin/global_rules.md` | `~/.config/devin/skills/` (also discovers shared `~/.agents/skills/`) |
+| Zed | `~/.config/zed/AGENTS.md`; Windows: `%APPDATA%\Zed\AGENTS.md` | Shared `~/.agents/skills/` entry |
 | CodeBuddy | `~/.codebuddy/CODEBUDDY.md` | `~/.codebuddy/skills/` |
 | Qoder | `~/.qoder/AGENTS.md` | `~/.qoder/skills/` |
 | Junie | `~/.junie/AGENTS.md` | - |
@@ -84,8 +87,9 @@ Use the appropriate runtime's current documentation when changing a contract. Pr
 - [Codex AGENTS.md guide](https://developers.openai.com/codex/guides/agents-md) and [skills](https://developers.openai.com/codex/skills)
 - [OpenCode rules](https://opencode.ai/docs/rules/) and [skills](https://opencode.ai/docs/skills/)
 - [Cursor rules](https://cursor.com/docs/context/rules)
-- [Windsurf rules](https://docs.windsurf.com/windsurf/cascade/memories)
+- [Devin Local customization paths](https://docs.devin.ai/desktop/devin-local/customizations)
 - [Pi coding-agent documentation](https://github.com/earendil-works/pi/tree/main/packages/coding-agent/docs)
+- [Zed personal instructions](https://zed.dev/docs/ai/instructions)
 - [Grok CLI implementation](https://github.com/superagent-ai/grok-cli)
 
 The [MCP guide](agent_runtime_mcp_paths.md#sources) retains configuration-specific upstream references and source evidence for paths that differ from instruction locations.

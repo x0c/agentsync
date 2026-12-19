@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -21,17 +22,31 @@ func defaultGlobalConfig() (Config, error) {
 		return Config{}, err
 	}
 	geminiDetect := geminiCLIDetectPath(geminiHome, source)
+	devinRoot := nativeUserConfigPath("devin", runtime.GOOS, os.Getenv("APPDATA"))
+	zedRules, zedMCP := zedUserTargets(runtime.GOOS, os.Getenv("APPDATA"))
+	codexHome := configuredRuntimeHome("~/.codex", os.Getenv("CODEX_HOME"))
+	copilotHome := configuredRuntimeHome("~/.copilot", os.Getenv("COPILOT_HOME"))
+	skipRuntime := func(name string) bool {
+		return (name == "zed" && zedRules.Path == "") ||
+			(name == "codex" && codexHome == "") ||
+			(name == "copilot" && copilotHome == "")
+	}
+	devinRules := "~/.devin"
+	devinDetect := devinRoot
+	if rulesHome, err := expandPath(devinRules); err == nil && pathExists(rulesHome) {
+		devinDetect = devinRules
+	}
 	// Detect uses each runtime home directory; create instruction and skill aliases
 	// only when that directory already exists. Absent runtimes leave no files behind.
 	targets := []Target{
 		// Major CLI agents
-		{Name: "codex", Path: "~/.codex/AGENTS.md", Mode: "link", Detect: "~/.codex"},
+		{Name: "codex", Path: filepath.Join(codexHome, "AGENTS.md"), Mode: "link", Detect: codexHome},
 		{Name: "opencode", Path: "~/.config/opencode/AGENTS.md", Mode: "link", Detect: "~/.config/opencode"},
 		{Name: "claude", Path: "~/.claude/CLAUDE.md", Mode: "claude", Detect: "~/.claude"},
 		{Name: "gemini", Path: "~/.gemini/GEMINI.md", Mode: "link", Detect: geminiDetect},
 		{Name: "antigravity", Path: "~/.gemini/AGENTS.md", Mode: "antigravity", Detect: "~/.gemini/config"},
 		{Name: "qwen", Path: "~/.qwen/QWEN.md", Mode: "link", Detect: "~/.qwen"},
-		{Name: "copilot", Path: "~/.copilot/copilot-instructions.md", Mode: "link", Detect: "~/.copilot"},
+		{Name: "copilot", Path: filepath.Join(copilotHome, "copilot-instructions.md"), Mode: "link", Detect: copilotHome},
 		{Name: "kimi-code", Path: "~/.kimi-code/AGENTS.md", Mode: "link", Detect: "~/.kimi-code"},
 		// Open-source and independent CLI agents
 		{Name: "grok", Path: "~/.grok/AGENTS.md", Mode: "link", Detect: "~/.grok"},
@@ -46,7 +61,8 @@ func defaultGlobalConfig() (Config, error) {
 		// IDE and editor agents
 		{Name: "cursor", Path: "~/.cursor/rules/AGENTS.mdc", Mode: "cursor", Detect: "~/.cursor"},
 		{Name: "windsurf", Path: "~/.codeium/windsurf/memories/global_rules.md", Mode: "link", Detect: "~/.codeium/windsurf"},
-		{Name: "zed", Path: "~/.config/zed/AGENTS.md", Mode: "link", Detect: "~/.config/zed"},
+		{Name: "devin", Path: filepath.Join(devinRules, "global_rules.md"), Mode: "link", Detect: devinDetect},
+		zedRules,
 		// Vendor-specific agents
 		{Name: "codebuddy", Path: "~/.codebuddy/CODEBUDDY.md", Mode: "link", Detect: "~/.codebuddy"},
 		{Name: "qoder", Path: "~/.qoder/AGENTS.md", Mode: "link", Detect: "~/.qoder"},
@@ -76,6 +92,7 @@ func defaultGlobalConfig() (Config, error) {
 		// IDE and editor agents
 		{Name: "cursor", Path: "~/.cursor/skills", Detect: "~/.cursor"},
 		{Name: "windsurf", Path: "~/.codeium/windsurf/skills", Detect: "~/.codeium/windsurf"},
+		{Name: "devin", Path: filepath.Join(devinRoot, "skills"), Detect: devinDetect},
 		// Vendor-specific agents
 		{Name: "codebuddy", Path: "~/.codebuddy/skills", Detect: "~/.codebuddy"},
 		{Name: "qoder", Path: "~/.qoder/skills", Detect: "~/.qoder"},
@@ -85,6 +102,7 @@ func defaultGlobalConfig() (Config, error) {
 		// Shared skill entry used by Pi and other runtimes
 		{Name: "agents", Path: "~/.agents/skills", Detect: "~/.agents"},
 	}
+	targets = slices.DeleteFunc(targets, func(target Target) bool { return skipRuntime(target.Name) })
 	for i := range targets {
 		p, err := expandPath(targets[i].Path)
 		if err != nil {
@@ -118,13 +136,13 @@ func defaultGlobalConfig() (Config, error) {
 		return Config{}, err
 	}
 	mcpTargets := []MCPTarget{
-		{Name: "codex", Path: "~/.codex/config.toml", Detect: "~/.codex", Dialect: "codex", Format: "toml", Mode: "key"},
+		{Name: "codex", Path: filepath.Join(codexHome, "config.toml"), Detect: codexHome, Dialect: "codex", Format: "toml", Mode: "key"},
 		{Name: "claude", Path: "~/.claude.json", Detect: "~/.claude", Dialect: "claude", Format: "json", Mode: "key"},
 		{Name: "opencode", Path: "~/.config/opencode/opencode.json", Detect: "~/.config/opencode", Dialect: "opencode", Format: "json", Mode: "key"},
 		{Name: "gemini", Path: "~/.gemini/settings.json", Detect: geminiDetect, Dialect: "gemini", Format: "json", Mode: "key"},
 		{Name: "qwen", Path: "~/.qwen/settings.json", Detect: "~/.qwen", Dialect: "gemini", Format: "json", Mode: "key"},
 		{Name: "antigravity", Path: "~/.gemini/config/mcp_config.json", Detect: "~/.gemini/config", Dialect: "windsurf", Format: "json", Mode: "file"},
-		{Name: "copilot", Path: "~/.copilot/mcp-config.json", Detect: "~/.copilot", Dialect: "cursor", Format: "json", Mode: "file"},
+		{Name: "copilot", Path: filepath.Join(copilotHome, "mcp-config.json"), Detect: copilotHome, Dialect: "cursor", Format: "json", Mode: "file"},
 		{Name: "kimi-code", Path: "~/.kimi-code/mcp.json", Detect: "~/.kimi-code", Dialect: "cursor", Format: "json", Mode: "file"},
 		{Name: "grok", Path: "~/.grok/user-settings.json", Detect: "~/.grok", Dialect: "grok", Format: "json", Mode: "key"},
 		{Name: "amp", Path: "~/.config/amp/settings.json", Detect: "~/.config/amp", Dialect: "amp", Format: "json", Mode: "key"},
@@ -134,7 +152,8 @@ func defaultGlobalConfig() (Config, error) {
 		{Name: "kilo", Path: "~/.config/kilo/kilo.jsonc", Detect: "~/.config/kilo", Dialect: "opencode", Format: "jsonc", Mode: "key"},
 		{Name: "cursor", Path: "~/.cursor/mcp.json", Detect: "~/.cursor", Dialect: "cursor", Format: "json", Mode: "file"},
 		{Name: "windsurf", Path: "~/.codeium/windsurf/mcp_config.json", Detect: "~/.codeium/windsurf", Dialect: "windsurf", Format: "json", Mode: "file"},
-		{Name: "zed", Path: "~/.config/zed/settings.json", Detect: "~/.config/zed", Dialect: "zed", Format: "json", Mode: "key"},
+		{Name: "devin", Path: filepath.Join(devinRoot, "mcp_config.json"), Detect: devinDetect, Dialect: "devin", Format: "json", Mode: "key"},
+		zedMCP,
 		{Name: "codebuddy", Path: "~/.codebuddy/.mcp.json", Detect: "~/.codebuddy", Dialect: "cursor", Format: "json", Mode: "file"},
 		{Name: "qoder", Path: "~/.qoder/settings.json", Detect: "~/.qoder", Dialect: "claude", Format: "json", Mode: "key"},
 		{Name: "junie", Path: "~/.junie/mcp/mcp.json", Detect: "~/.junie", Dialect: "cursor", Format: "json", Mode: "file"},
@@ -146,6 +165,7 @@ func defaultGlobalConfig() (Config, error) {
 		// Preserve bytes outside the managed block; DSH_HOME can override the root.
 		{Name: "dsh", Path: dshPatchPath(), Detect: dshHomeDir(), Dialect: "dsh", Format: "yaml", Mode: "patch"},
 	}
+	mcpTargets = slices.DeleteFunc(mcpTargets, func(target MCPTarget) bool { return skipRuntime(target.Name) })
 	for i := range mcpTargets {
 		p, err := expandPath(mcpTargets[i].Path)
 		if err != nil {
@@ -170,6 +190,38 @@ func defaultGlobalConfig() (Config, error) {
 		InstructionOverlayDir: filepath.Join(filepath.Dir(source), "instructions"),
 		InstructionStateDir:   filepath.Join(filepath.Dir(source), "state", "instructions"),
 	}, nil
+}
+
+// Do not interpret a relative override against AgentSync's working directory:
+// a foreground invocation and its background service need not use the same cwd.
+func configuredRuntimeHome(defaultPath, override string) string {
+	if strings.TrimSpace(override) == "" {
+		return defaultPath
+	}
+	if !filepath.IsAbs(override) {
+		return ""
+	}
+	return filepath.Clean(override)
+}
+
+// Windows Zed has no documented fallback to a Unix-style config directory.
+func zedUserTargets(goos, appData string) (Target, MCPTarget) {
+	root := filepath.Join("~/.config", "zed")
+	if goos == "windows" {
+		if !filepath.IsAbs(appData) {
+			return Target{Name: "zed"}, MCPTarget{Name: "zed"}
+		}
+		root = nativeUserConfigPath("Zed", goos, appData)
+	}
+	return Target{Name: "zed", Path: filepath.Join(root, "AGENTS.md"), Detect: root, Mode: "link"},
+		MCPTarget{Name: "zed", Path: filepath.Join(root, "settings.json"), Detect: root, Mode: "key", Dialect: "zed", Format: "json"}
+}
+
+func nativeUserConfigPath(name, goos, appData string) string {
+	if goos == "windows" && filepath.IsAbs(appData) {
+		return filepath.Join(appData, name)
+	}
+	return filepath.Join("~/.config", name)
 }
 
 func repoConfig(root string) Config {

@@ -8,7 +8,7 @@
 
 **告别在多个 AI 编程助手之间反复复制粘贴规则、Skill 和 MCP 配置。**
 
-只需在本机 `~/.config/agentsync/` 维护一份配置，就能自动同步到 **26 款 AI 编程助手**（包括 Claude Code、Cursor、Codex、OpenCode、Gemini CLI、Windsurf、Zed 等）以及共享的 `~/.agents` 入口。单个轻量可执行文件，内置本地 Web 界面。
+只需在本机 `~/.config/agentsync/` 维护一份配置，就能自动同步到 **27 款 AI 编程助手**（包括 Claude Code、Cursor、Codex、OpenCode、Gemini CLI、Devin Local、Zed 等）以及共享的 `~/.agents` 入口。单个轻量可执行文件，内置本地 Web 界面。
 
 [![CI](https://github.com/x0c/agentsync/actions/workflows/ci.yml/badge.svg)](https://github.com/x0c/agentsync/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/x0c/agentsync)](https://github.com/x0c/agentsync/releases/latest) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -30,9 +30,9 @@
 - **安全不丢配置：** 写入前自动合入已有规则、Skill 与 MCP；每次替换前保存带时间戳的独立备份快照；MCP 密钥始终留在本地，Web 界面全程脱敏展示。
 
 <details>
-<summary><strong>支持的 26 款 AI 编程助手（外加共享 <code>~/.agents</code> 入口）</strong></summary>
+<summary><strong>支持的 27 款 AI 编程助手（外加共享 <code>~/.agents</code> 入口）</strong></summary>
 
-Claude Code、Codex、OpenCode、Gemini CLI、Antigravity、Qwen Code、Copilot CLI、Kimi Code、Grok CLI、Amp、Crush、Goose、Factory Droid、iFlow、Kilo、Pi、dsh、Cursor、Windsurf、Zed、CodeBuddy、Qoder、Junie、Kiro、JoyCode、Aider Desk，外加共享的 `~/.agents` 入口。
+Claude Code、Codex、OpenCode、Gemini CLI、Antigravity、Qwen Code、Copilot CLI、Kimi Code、Grok CLI、Amp、Crush、Goose、Factory Droid、iFlow、Kilo、Pi、dsh、Cursor、Windsurf（旧版 Cascade）、Devin Local、Zed、CodeBuddy、Qoder、Junie、Kiro、JoyCode、Aider Desk，外加共享的 `~/.agents` 入口。
 
 各助手支持范围略有差异，详见 [规则与 Skill 路径](docs/agent_runtime_global_paths.md) 和 [MCP 路径与格式](docs/agent_runtime_mcp_paths.md)。
 
@@ -144,6 +144,7 @@ agentsync ui
 - **双向三方合并：** 直接修改托管副本（如带专属片段的目标文件、Cursor `.mdc` 或 Antigravity 拆分文件）时，会基于上次同步基线执行三方合并：公共正文回写到 `AGENTS.md`，专属片段回写到 `instructions/<runtime>.md`；同位置冲突时生成可审核的合并草稿（`agentsync --adopt <draft>`），不会静默覆盖。
 - **Windows 链接策略：** Skill 目录优先创建符号链接，其次回退为 NTFS 目录联接（junction）；若两者均不可用，会明确报错并提示开启 Windows 开发者模式。
 - **Git / Syncthing 忽略保护：** 仅当 `~/.config/agentsync/` 本身已是 Git 仓库（含 `.git`）或 Syncthing 文件夹（含 `.stfolder`）时，才会写入保护 `mcp.json` 的 `.gitignore` / `.stignore` 条目。
+- **MCP 兼容性：** OpenCode 保留已有的 v1、v2 服务布局与禁用状态；Kimi Code 使用原生传输配置；Goose 遇到不支持的 SSE 会明确提示，不会当作 HTTP 写入。详见[各助手的本地限制](docs/agent_runtime_mcp_paths.md#runtime-local-restrictions)。
 - **内容保留边界：** 混合配置文件中的无关设置（如 Codex 同名服务器的本地限制与认证项）会被完整保留。详见 [内容保留边界](docs/AGENTSYNC_KNOWLEDGE_BASE.md) 与 [Cursor 规则加载限制](docs/AGENTSYNC_GUIDE.md#cursor-rules-visible-in-settings-but-absent-from-the-prompt)。
 
 </details>
