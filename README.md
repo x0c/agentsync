@@ -8,7 +8,7 @@
 
 **Stop copy-pasting rules, skills, and MCP configs between AI coding agents.**
 
-Maintain one local source of truth in `~/.config/agentsync/` and sync it automatically across **26 AI coding agents** — including Claude Code, Cursor, Codex, OpenCode, Gemini CLI, Windsurf, and Zed — plus the shared `~/.agents` entry. Ships as a single lightweight binary with a built-in local Web UI.
+Maintain one local source of truth in `~/.config/agentsync/` and sync it automatically across **27 AI coding agents** — including Claude Code, Cursor, Codex, OpenCode, Gemini CLI, Devin Local, and Zed — plus the shared `~/.agents` entry. Ships as a single lightweight binary with a built-in local Web UI.
 
 [![CI](https://github.com/x0c/agentsync/actions/workflows/ci.yml/badge.svg)](https://github.com/x0c/agentsync/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/x0c/agentsync)](https://github.com/x0c/agentsync/releases/latest) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -30,9 +30,9 @@ Maintain one local source of truth in `~/.config/agentsync/` and sync it automat
 - **Safe on existing configs:** Existing rules, skills, and MCP servers are merged before writing, every replaced file is backed up to a timestamped snapshot, and MCP secrets stay strictly local and redacted in the UI.
 
 <details>
-<summary><strong>Supported AI coding agents (26 runtimes + shared <code>~/.agents</code>)</strong></summary>
+<summary><strong>Supported AI coding agents (27 runtimes + shared <code>~/.agents</code>)</strong></summary>
 
-Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Qwen Code, Copilot CLI, Kimi Code, Grok CLI, Amp, Crush, Goose, Factory Droid, iFlow, Kilo, Pi, dsh, Cursor, Windsurf, Zed, CodeBuddy, Qoder, Junie, Kiro, JoyCode, and Aider Desk, plus the shared `~/.agents` entry.
+Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Qwen Code, Copilot CLI, Kimi Code, Grok CLI, Amp, Crush, Goose, Factory Droid, iFlow, Kilo, Pi, dsh, Cursor, Windsurf (legacy Cascade), Devin Local, Zed, CodeBuddy, Qoder, Junie, Kiro, JoyCode, and Aider Desk, plus the shared `~/.agents` entry.
 
 Support varies by agent — see [instruction and skill paths](docs/agent_runtime_global_paths.md) and [MCP paths and formats](docs/agent_runtime_mcp_paths.md).
 
@@ -144,6 +144,7 @@ See the [workflow guide](docs/AGENTSYNC_GUIDE.md) for batch repository sync (`--
 - **Bidirectional three-way merge:** Direct edits to managed copies (such as overlay targets, Cursor `.mdc`, or split Antigravity parts) reconcile cleanly against the last synced baseline. Shared edits flow back to `AGENTS.md`, overlay edits stay in `instructions/<runtime>.md`, and overlapping conflicts produce a reviewable merge draft (`agentsync --adopt <draft>`) instead of overwriting.
 - **Windows links:** Skill directories link via symbolic link first, then NTFS directory junction, and report a clear message naming Windows Developer Mode if neither is available.
 - **Git / Syncthing hygiene:** `.gitignore` / `.stignore` entries protecting `mcp.json` are added only when `~/.config/agentsync/` is already a Git repo (`.git`) or Syncthing folder (`.stfolder`).
+- **MCP compatibility:** OpenCode keeps existing v1 and v2 server layouts and disabled states. Kimi Code uses native transport settings. Goose reports unsupported SSE instead of treating it as HTTP. See the [runtime-specific safeguards](docs/agent_runtime_mcp_paths.md#runtime-local-restrictions).
 - **Preservation guarantees:** Unrelated settings in mixed config files (including Codex per-server auth/restrictions) are preserved. See [preservation boundaries](docs/AGENTSYNC_KNOWLEDGE_BASE.md) and [Cursor loading limits](docs/AGENTSYNC_GUIDE.md#cursor-rules-visible-in-settings-but-absent-from-the-prompt).
 
 </details>

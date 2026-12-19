@@ -12,6 +12,8 @@ func renderMCPPayload(dialect string, servers []mcpServer) (any, error) {
 		return renderPi(servers)
 	case "cursor", "claude":
 		return marshalCanonicalMap(normalizeCursor(servers)), nil
+	case "devin":
+		return renderDevin(servers), nil
 	case "windsurf":
 		return renderWindsurf(servers), nil
 	case "opencode":
@@ -30,7 +32,7 @@ func renderMCPPayload(dialect string, servers []mcpServer) (any, error) {
 	case "codex":
 		return renderCodex(servers), nil
 	case "goose":
-		return renderGoose(servers), nil
+		return renderGoose(servers)
 	default:
 		return nil, fmt.Errorf("unknown mcp dialect %q", dialect)
 	}
@@ -208,7 +210,7 @@ func renderCrush(servers []mcpServer) (map[string]any, error) {
 				entry["env"] = crushExpandMap(srv.Env)
 			}
 			if srv.Cwd != "" {
-				entry["cwd"] = crushExpand(srv.Cwd)
+				return nil, fmt.Errorf("%w: Crush cannot set cwd for %q; configure a wrapper with the required working directory or exclude it from Crush via sync-policy.json", errUnsafeMCPUpdate, srv.Name)
 			}
 		}
 		out[srv.Name] = entry
@@ -317,12 +319,12 @@ func renderCodex(servers []mcpServer) map[string]any {
 	return out
 }
 
-func renderGoose(servers []mcpServer) map[string]any {
+func renderGoose(servers []mcpServer) (map[string]any, error) {
 	out := map[string]any{}
 	for _, srv := range sortedMCPServers(servers) {
 		t := "stdio"
 		if srv.inferredType() == "sse" {
-			t = "sse"
+			return nil, fmt.Errorf("%w: Goose no longer supports SSE for %q; configure a Streamable HTTP endpoint or exclude the server from Goose via sync-policy.json", errUnsafeMCPUpdate, srv.Name)
 		} else if srv.isRemote() {
 			t = "streamable_http"
 		}
@@ -351,7 +353,7 @@ func renderGoose(servers []mcpServer) map[string]any {
 		}
 		out[srv.Name] = entry
 	}
-	return out
+	return out, nil
 }
 
 func mcpHasShellSubst(srv mcpServer) bool {

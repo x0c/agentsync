@@ -23,12 +23,26 @@ func applyMCPToFile(target MCPTarget, existing []byte, servers []mcpServer) ([]b
 }
 
 func applyMCPJSON(target MCPTarget, existing []byte, payload any) ([]byte, error) {
+	if target.Name == "opencode" {
+		return applyOpenCodeJSON(existing, payload.(map[string]any))
+	}
+	if target.Dialect == "devin" {
+		var err error
+		payload, err = preserveDevinOptions(existing, payload.(map[string]any))
+		if err != nil {
+			return nil, err
+		}
+	}
 	if target.Dialect == "pi" {
 		if err := preservePiServerOptions(existing, payload); err != nil {
 			return nil, err
 		}
 	}
 	if target.Mode == "file" {
+		switch target.Name {
+		case "copilot", "factory", "kimi-code":
+			return renderRuntimeFile(target.Name, existing, payload.(map[string]any))
+		}
 		wrapper := map[string]any{"mcpServers": payload}
 		out, err := json.MarshalIndent(wrapper, "", "  ")
 		if err != nil {
@@ -40,6 +54,11 @@ func applyMCPJSON(target MCPTarget, existing []byte, payload any) ([]byte, error
 		return out, nil
 	}
 
+	if target.Dialect == "crush" {
+		if err := preserveCrushSettings(existing, payload.(map[string]any)); err != nil {
+			return nil, err
+		}
+	}
 	raw, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
 		return nil, err
@@ -50,7 +69,7 @@ func applyMCPJSON(target MCPTarget, existing []byte, payload any) ([]byte, error
 	}
 	key := jsonKeyForDialect(target.Dialect)
 	if target.Dialect == "grok" {
-		raw, err = json.MarshalIndent(map[string]any{"servers": payload}, "", "  ")
+		raw, err = renderGrokSettings(existing, payload.([]any))
 		if err != nil {
 			return nil, err
 		}
@@ -59,16 +78,6 @@ func applyMCPJSON(target MCPTarget, existing []byte, payload any) ([]byte, error
 	out, err := setTopLevelJSONKey(doc, key, raw)
 	if err != nil {
 		return nil, err
-	}
-	if target.Name == "opencode" && !bytes.Contains(out, []byte(`"$schema"`)) {
-		schema, err := json.Marshal("https://opencode.ai/config.json")
-		if err != nil {
-			return nil, err
-		}
-		out, err = setTopLevelJSONKey(out, "$schema", schema)
-		if err != nil {
-			return nil, err
-		}
 	}
 	if len(out) > 0 && out[len(out)-1] != '\n' {
 		out = append(out, '\n')
@@ -110,6 +119,9 @@ func applyGooseYAML(existing []byte, payload any) ([]byte, error) {
 	}
 	if root == nil {
 		root = map[string]any{}
+	}
+	if err := preserveGooseSettings(root, kept, mcp); err != nil {
+		return nil, err
 	}
 	root["extensions"] = ext
 	out, err := yaml.Marshal(root)
