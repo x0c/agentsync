@@ -10,7 +10,7 @@
 
 只需在本机 `~/.config/agentsync/` 维护一份配置，就能自动同步到 **27 款 AI 编程助手**（包括 Claude Code、Cursor、Codex、OpenCode、Gemini CLI、Devin Local、Zed 等）以及共享的 `~/.agents` 入口。单个轻量可执行文件，内置本地 Web 界面。
 
-[![CI](https://github.com/x0c/agentsync/actions/workflows/ci.yml/badge.svg)](https://github.com/x0c/agentsync/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/x0c/agentsync)](https://github.com/x0c/agentsync/releases/latest) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/x0c/agentsync/actions/workflows/ci.yml/badge.svg)](https://github.com/x0c/agentsync/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/x0c/agentsync)](https://github.com/x0c/agentsync/releases/latest) [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/ui-demo-dark.gif" />
@@ -178,4 +178,4 @@ agentsync ui
 
 ## 许可证
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE)

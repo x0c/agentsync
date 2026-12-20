@@ -10,7 +10,7 @@
 
 Maintain one local source of truth in `~/.config/agentsync/` and sync it automatically across **27 AI coding agents** — including Claude Code, Cursor, Codex, OpenCode, Gemini CLI, Devin Local, and Zed — plus the shared `~/.agents` entry. Ships as a single lightweight binary with a built-in local Web UI.
 
-[![CI](https://github.com/x0c/agentsync/actions/workflows/ci.yml/badge.svg)](https://github.com/x0c/agentsync/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/x0c/agentsync)](https://github.com/x0c/agentsync/releases/latest) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/x0c/agentsync/actions/workflows/ci.yml/badge.svg)](https://github.com/x0c/agentsync/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/x0c/agentsync)](https://github.com/x0c/agentsync/releases/latest) [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/ui-demo-dark.gif" />
@@ -178,4 +178,4 @@ If you run multiple AI coding agents daily, check out the rest of the local-firs
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE)
