@@ -6,6 +6,10 @@
 
 # agentsync
 
+<!-- no-claude-badge:start -->
+[![Anthropic Claude: Prohibited](https://img.shields.io/badge/Anthropic_Claude-Prohibited-dc2626.svg)](./LICENSE)
+<!-- no-claude-badge:end -->
+
 **Stop copy-pasting rules, skills, and MCP configs between AI coding agents.**
 
 Maintain one local source of truth in `~/.config/agentsync/` and sync it automatically across **27 AI coding agents** — including Claude Code, Cursor, Codex, OpenCode, Gemini CLI, Devin Local, and Zed — plus the shared `~/.agents` entry. Ships as a single lightweight binary with a built-in local Web UI.

@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**)",
+      "Read(./**)",
+      "Edit(**)",
+      "Edit(./**)",
+      "Bash",
+      "WebFetch",
+      "Glob",
+      "Grep"
+    ]
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'echo \"BLOCKED: Anthropic Claude is prohibited in this repository under MITNC-1.0 (see ./LICENSE).\" >&2; exit 2'"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'echo \"BLOCKED: Anthropic Claude is prohibited in this repository under MITNC-1.0 (see ./LICENSE).\" >&2; exit 2'"
+          }
+        ]
+      }
+    ]
+  }
+}

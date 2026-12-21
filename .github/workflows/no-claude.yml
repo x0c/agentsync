@@ -1,0 +1,79 @@
+name: No Claude Policy Guard
+
+on: [pull_request]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce MITNC-1.0 no-claude repository policy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_ACTOR: ${{ github.actor }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const fail = (msg) => { console.error("POLICY VIOLATION:", msg); process.exit(1); };
+
+            if (!fs.existsSync("LICENSE")) fail("LICENSE file is missing.");
+            const lic = fs.readFileSync("LICENSE", "utf8");
+            if (!lic.includes("MIT + NO CLAUDE")) fail("LICENSE must retain MITNC-1.0 terms.");
+            if (!fs.existsSync(".claude/settings.json")) fail(".claude/settings.json is missing.");
+            if (!fs.existsSync(".claudeignore")) fail(".claudeignore is missing.");
+            if (fs.existsSync("CLAUDE.md")) fail("CLAUDE.md is prohibited in this repository.");
+
+            const botRe = /^(claude|anthropic)(\[bot\])?$/i;
+            const coAuthorRe = /co-authored-by:.*(claude|anthropic)/i;
+            const emailRe = /noreply@anthropic\.com/i;
+
+            if (botRe.test(process.env.PR_ACTOR || "")) {
+              fail("Blocked PR actor: " + process.env.PR_ACTOR);
+            }
+            const meta = (process.env.PR_TITLE || "") + "\n" + (process.env.PR_BODY || "");
+            if (coAuthorRe.test(meta) || emailRe.test(meta)) {
+              fail("PR title or body contains prohibited Claude/Anthropic attribution.");
+            }
+
+            (async () => {
+              const api = process.env.GITHUB_API_URL;
+              const repo = process.env.GITHUB_REPOSITORY;
+              const pr = process.env.PR_NUMBER;
+              const token = process.env.GITHUB_TOKEN;
+              if (!api || !repo || !pr || !token) return;
+              const res = await fetch(`${api}/repos/${repo}/pulls/${pr}/commits?per_page=100`, {
+                headers: {
+                  "Authorization": `Bearer ${token}`,
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "no-claude-guard"
+                }
+              });
+              if (!res.ok) fail(`Failed to fetch PR commits: HTTP ${res.status}`);
+              const commits = await res.json();
+              for (const c of commits) {
+                const msg = c?.commit?.message || "";
+                const authorEmail = c?.commit?.author?.email || "";
+                const committerEmail = c?.commit?.committer?.email || "";
+                const authorLogin = c?.author?.login || "";
+                const committerLogin = c?.committer?.login || "";
+                if (coAuthorRe.test(msg) || emailRe.test(msg)) {
+                  fail(`Commit ${c.sha} contains prohibited Claude/Anthropic attribution.`);
+                }
+                if (emailRe.test(authorEmail) || emailRe.test(committerEmail)) {
+                  fail(`Commit ${c.sha} uses prohibited Anthropic email.`);
+                }
+                if (botRe.test(authorLogin) || botRe.test(committerLogin)) {
+                  fail(`Commit ${c.sha} authored/committed by prohibited bot.`);
+                }
+              }
+              console.log("no-claude policy guard passed.");
+            })().catch((err) => fail(err.message));
+          '
