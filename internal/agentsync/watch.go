@@ -219,7 +219,7 @@ func watchSnapshotOf(cfg Config) (watchSnapshot, error) {
 	if err != nil {
 		return watchSnapshot{}, err
 	}
-	snap.Instructions, err = skillsFingerprint(cfg.InstructionOverlayDir)
+	snap.Instructions, err = instructionOverlayFingerprint(cfg.InstructionOverlayDir)
 	if err != nil {
 		return watchSnapshot{}, err
 	}

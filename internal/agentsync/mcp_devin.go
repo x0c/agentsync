@@ -135,7 +135,7 @@ func decodeDevinConfig(data []byte) (map[string]any, error) {
 		return nil, err
 	}
 	if config == nil {
-		return nil, fmt.Errorf("Devin MCP config must be an object")
+		return nil, fmt.Errorf("expected Devin MCP config to be an object")
 	}
 	return config, nil
 }

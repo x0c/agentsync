@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -860,8 +861,13 @@ func TestInstructionOverlayWatchFollowsLinkedDirectory(t *testing.T) {
 	source := filepath.Join(home, "config", "AGENTS.md")
 	realDir := filepath.Join(home, "dotfiles", "instructions")
 	linkedDir := filepath.Join(home, "config", "instructions")
+	fragment := filepath.Join(realDir, "pi.md")
+	fixedTime := time.Unix(1700000000, 0)
 	hardeningWrite(t, source, "BASE_RULE\n")
-	hardeningWrite(t, filepath.Join(realDir, "pi.md"), "PI_RULE_V1\n")
+	hardeningWrite(t, fragment, "PI_RULE_V1\n")
+	if err := os.Chtimes(fragment, fixedTime, fixedTime); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(realDir, linkedDir); err != nil {
 		skipOnLinkPrivilegeDenied(t, err)
 	}
@@ -875,7 +881,10 @@ func TestInstructionOverlayWatchFollowsLinkedDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshot error = %v", err)
 	}
-	hardeningWrite(t, filepath.Join(realDir, "pi.md"), "PI_RULE_V2\n")
+	hardeningWrite(t, fragment, "PI_RULE_V2\n")
+	if err := os.Chtimes(fragment, fixedTime, fixedTime); err != nil {
+		t.Fatal(err)
+	}
 	after, err := watchSnapshotOf(cfg)
 	if err != nil {
 		t.Fatalf("snapshot error = %v", err)

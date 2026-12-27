@@ -115,7 +115,7 @@ To keep idle background CPU near zero (`watch.go`, updated 2026-12-05): `addPath
 
 Instruction/skill-only changes with an unchanged policy set internal `Options.SkipMCP`. Policy changes must update both skills and MCP. `SkipMCP` is not a public CLI flag.
 
-Resolve a linked canonical directory before walking it: `WalkDir` does not descend a symlink root, so an `instructions/` or `skills/` directory kept as a symlink would otherwise fingerprint only the link and miss every edit inside its target.
+Fingerprint the contents of the small per-runtime instruction fragments, including under a linked directory. Same-length edits can share a modification timestamp and would otherwise be missed. Keep metadata-only tree scans for the much larger skill trees. Resolve a linked canonical directory before walking it: `WalkDir` does not descend a symlink root, so an `instructions/` or `skills/` directory kept as a symlink would otherwise fingerprint only the link and miss every edit inside its target.
 
 Only a successful `runOnce()` advances the successful fingerprint. Never mark an input version as applied when derived outputs were generated from an earlier version; source imports and concurrent source changes must not be swallowed by a post-run snapshot. Failed writes, blocked targets, and invalid source content must be retried; a printed `blocked` result is an operational failure, not successful synchronization. Ignore Syncthing conflict files, `.DS_Store`, and `.stversions`, but include `.system`; exclude directory mtimes so ignored files cannot trigger updates.
 
