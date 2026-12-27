@@ -113,17 +113,19 @@ Unknown fragment names warn in the report instead of failing the run. Repository
 | `replaceable` | Target can be backed up and replaced | Apply |
 | `wrong-link` | Link points to the wrong source | Apply; use `--force` only for intentional replacement |
 | `broken-link` | Link destination is absent | Apply to repair it |
+| `stale` | A managed custom agent link no longer has a definition | Apply to remove the link |
+| `drift` | A previously tracked custom agent link is missing or no longer matches its record | Review the entry; user replacements are preserved |
 | `blocked` | Target or configuration cannot be handled safely | Inspect the reported cause |
 
-The table covers preview verdicts. Apply reports `created`, `linked`, `replaced`, `merged`, or `repaired` (a broken link was fixed), and batch mode reports `conflict` when a merge draft needs review; the detail names the file kind, for example `symlink`, `managed copy with the pi overlay`, or `restored symlink now that the runtime overlay is gone`.
+The table covers preview verdicts. Apply reports `created`, `linked`, `removed` (a stale custom agent link), `replaced`, `merged`, or `repaired` (a broken link was fixed), and batch mode reports `conflict` when a merge draft needs review; the detail names the file kind, for example `symlink`, `managed copy with the pi overlay`, or `restored symlink now that the runtime overlay is gone`.
 
 ## Watch mode and services
 
-`--watch` is optional; a plain `agentsync` remains a one-shot command. The watcher polls canonical instructions, per-tool instruction fragments, installed instruction targets (including managed copies and split Antigravity parts), MCP configuration, skills, policy, runtime detection, and Pi output selection. Direct edits to a managed instruction copy wake the watcher as a rules change (skipping MCP writes) and reconcile back to the canonical source and other runtimes. It does not monitor runtime MCP files or import MCP edits made through a runtime's UI.
+`--watch` is optional; a plain `agentsync` remains a one-shot command. The watcher polls canonical instructions, per-tool instruction fragments, Antigravity custom agent definitions, installed instruction targets (including managed copies and split Antigravity parts), MCP configuration, skills, policy, runtime detection, and Pi output selection. Direct edits to a managed instruction copy wake the watcher as a rules change (skipping MCP writes) and reconcile back to the canonical source and other runtimes. It does not monitor runtime MCP files or import MCP edits made through a runtime's UI.
 
 The default polling interval is two seconds. Changes must remain stable for 1.5 seconds; newly detected runtimes receive about five additional seconds for installation to finish. Skill fingerprints ignore Syncthing conflict files, `.DS_Store`, and `.stversions`, but include hidden skill content such as `.system`. Directory modification times are excluded so ignored files cannot trigger synchronization. A linked `instructions/` or skills directory is resolved before fingerprinting, so edits inside a dotfiles-managed directory still trigger a run.
 
-Instruction/skill-only changes with an unchanged policy skip MCP writes. MCP, policy, Pi selection, and runtime installation changes can trigger MCP synchronization. Failed runs do not advance the successful fingerprint and are retried; errors go to stderr while the watcher continues.
+Changes confined to instructions, custom agents, or skills skip MCP writes. MCP, policy, Pi selection, and runtime installation changes can trigger MCP synchronization. Failed runs do not advance the successful fingerprint and are retried; errors go to stderr while the watcher continues.
 
 An empty, malformed, or missing-`mcpServers` canonical file is rejected without clearing installed configurations. Watch mode also rejects an explicitly empty server map while installed runtimes still contain servers. An intentional clear requires a one-shot apply.
 
@@ -195,6 +197,10 @@ Adoption expands and validates the path, backs up the current source, writes the
 A Cursor target reporting `linked` or `ok` proves filesystem synchronization. Settings listing `~/.cursor/rules/AGENTS.mdc` does not prove that a particular Agent session loaded its body. Historical reports describe missing injection in Agents Window or home-directory workspaces, and skills can still load through a separate discovery path.
 
 Open a concrete project workspace and start a fresh session. Ask it to quote a distinctive heading from the canonical instructions. If necessary, use Cursor's User Rules text setting or explicitly reference the `.mdc` file in chat. Verify the session's actual content rather than relying on the Settings list. See the [path guide](agent_runtime_global_paths.md#loading-and-confidence-limits) for scope and sources; these are compatibility observations, not a promise about every Cursor version.
+
+## Antigravity custom agents
+
+Put definitions in `antigravity/agents/` under the configuration root (default `~/.config/agentsync/`, override `AGENTSYNC_CONFIG_HOME`). Preview with `agentsync --check`, apply once with `agentsync --no-watch`, then recheck. On an installed Antigravity runtime, each definition appears in the main results with its path under `~/.gemini/config/agents/`. Source edits are visible through the symlinks; the watcher picks up additions and removals without rewriting MCP. Symlink support is required. Resolve a `blocked` name collision manually; even `--force` keeps your file. Only unchanged links created by agentsync are eligible for cleanup.
 
 ## Antigravity 24 KB rule limit and auto-splitting
 

@@ -45,8 +45,12 @@ type Config struct {
 	Targets      []Target
 	SkillSource  string
 	SkillTargets []SkillTarget
-	MCPSource    string
-	MCPTargets   []MCPTarget
+	// AntigravityAgentSource holds optional custom agent definitions
+	// (<name>.md or <name>/agent.md). Empty falls back to antigravity/agents
+	// beside the canonical source.
+	AntigravityAgentSource string
+	MCPSource              string
+	MCPTargets             []MCPTarget
 	// PolicyPath is ~/.config/agentsync/sync-policy.json (optional; missing = allow-all).
 	PolicyPath string
 	// InstructionOverlayDir holds optional <runtime>.md fragments that extend the

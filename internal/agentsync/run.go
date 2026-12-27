@@ -210,6 +210,11 @@ func syncConfig(cfg Config, opts Options) (RunReport, error) {
 			report.Results = append(report.Results, *warning)
 		}
 	}
+	agentResults, err := syncAntigravityAgents(cfg, opts)
+	if err != nil {
+		return report, err
+	}
+	report.Results = append(report.Results, agentResults...)
 	skillResults, skillBackups, err := syncSkills(cfg, opts)
 	if err != nil {
 		return report, err

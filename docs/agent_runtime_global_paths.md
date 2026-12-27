@@ -44,6 +44,10 @@ A dash means agentsync does not create a dedicated target for that feature. A ru
 
 `PI_CODING_AGENT_DIR` overrides Pi's agent directory; the default is `~/.pi/agent`. Pi needs no additional skill alias because it can read the shared entry. `DSH_HOME` controls dsh MCP patch output; the instruction and skill entries above are the defaults currently defined in the target list. Do not infer that every runtime's configuration-root override applies to all agentsync features.
 
+## Antigravity custom agents
+
+With `~/.gemini/config/` or `~/.gemini/antigravity-cli/` present, global sync links `antigravity/agents/` definitions from the configuration root into `~/.gemini/config/agents/`. It follows [Antigravity CLI discovery](https://antigravity.google/docs/cli/commands/agents): `<name>.md` and `<name>/agent.md`. Workspace agents and registration files are outside this mapping.
+
 ## Per-runtime instruction fragments
 
 Every instruction target has a runtime key used by `instructions/<key>.md` and by `sync-policy.json`: `claude`, `codex`, `opencode`, `gemini`, `antigravity`, `qwen`, `copilot`, `kimi-code`, `grok`, `amp`, `crush`, `goose`, `factory`, `iflow`, `kilo`, `pi`, `dsh`, `cursor`, `windsurf`, `zed`, `codebuddy`, `qoder`, `junie`, `kiro`, `joycode`, and `agents`. Aider Desk and Antigravity CLI have no separate instruction target, so a fragment for them is reported as an unknown runtime.

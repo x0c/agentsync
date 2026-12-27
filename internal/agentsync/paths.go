@@ -135,6 +135,11 @@ func defaultGlobalConfig() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	configDir, err := configRoot()
+	if err != nil {
+		return Config{}, err
+	}
+	antigravityAgentSource := filepath.Join(configDir, "antigravity", "agents")
 	mcpTargets := []MCPTarget{
 		{Name: "codex", Path: filepath.Join(codexHome, "config.toml"), Detect: codexHome, Dialect: "codex", Format: "toml", Mode: "key"},
 		{Name: "claude", Path: "~/.claude.json", Detect: "~/.claude", Dialect: "claude", Format: "json", Mode: "key"},
@@ -179,13 +184,14 @@ func defaultGlobalConfig() (Config, error) {
 		mcpTargets[i].Detect = d
 	}
 	return Config{
-		Source:       source,
-		Targets:      targets,
-		SkillSource:  skillSource,
-		SkillTargets: skillTargets,
-		MCPSource:    mcpSource,
-		MCPTargets:   mcpTargets,
-		PolicyPath:   policyPath,
+		Source:                 source,
+		Targets:                targets,
+		SkillSource:            skillSource,
+		SkillTargets:           skillTargets,
+		AntigravityAgentSource: antigravityAgentSource,
+		MCPSource:              mcpSource,
+		MCPTargets:             mcpTargets,
+		PolicyPath:             policyPath,
 		// Overlays live beside the canonical source and apply to global runs only.
 		InstructionOverlayDir: filepath.Join(filepath.Dir(source), "instructions"),
 		InstructionStateDir:   filepath.Join(filepath.Dir(source), "state", "instructions"),

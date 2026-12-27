@@ -133,6 +133,7 @@ agentsync ui
 ## 同步机制与安全保障
 
 - **默认管理全局配置：** `agentsync` 默认管理本机全局配置；项目级 `CLAUDE.md` / `AGENTS.md` 同步通过独立的 `agentsync --repo` 完成。
+- **Antigravity 自定义智能体：** 把 `<name>.md` 或 `<name>/agent.md` 放入 `~/.config/agentsync/antigravity/agents/`。全局同步时会逐个创建指向这些文件的软链接，保留 `~/.gemini/config/agents/` 中的自有文件。
 - **自动适配格式与体积限制：** 能用软链接的地方尽量用软链接；遇到格式或长度限制自动适配——例如为 Cursor 生成带 `alwaysApply` 的 `.mdc` 规则，在 Antigravity 主规则超过 22 KB 时自动分片以避开其 24 KB 单文件截断上限。
 - **独立备份与本地隐私：** 每次覆盖前都会生成防冲突的独立备份快照（`--rollback latest` 自动跳过无变更的空记录）。`mcp.json` 仅由本机向外单向同步，防止令牌或本机路径外泄。
 

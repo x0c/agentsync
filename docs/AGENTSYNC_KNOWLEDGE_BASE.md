@@ -2,6 +2,12 @@
 
 This document owns synchronization mechanisms and preservation boundaries. [Repository instructions](../AGENTS.md) own contribution rules; the [workflow guide](AGENTSYNC_GUIDE.md) owns commands, report states, validation, and releases.
 
+## Antigravity custom agent ownership
+
+Global sync exposes regular `antigravity/agents/<name>.md` and `antigravity/agents/<name>/agent.md` definitions as individual symlinks, never as instruction overlays or whole-directory replacements. Resolve the source from the configured root and the destination from the Antigravity target. Require its detection marker or the CLI marker; an explicitly ungated target is sufficient. Repository and batch modes have no such target.
+
+Track only links created by agentsync under `state/antigravity-agents/` in the same configuration root as the definitions, scoped to the destination. Switching roots must not transfer or discard ownership. A matching pre-existing link works without transferring ownership. When a definition disappears, prune only a recorded symlink still pointing to its exact expected source. Never follow a linked destination directory, replace a collision (even with force), delete a user directory, or infer ownership from a filename or identical content. Missing or invalid ownership evidence cannot authorize deletion. Check and watcher snapshots must not write state.
+
 ## Ownership and architecture
 
 Canonical instructions (`AGENTS.md`), complete skill directories (`skills/`), MCP definitions (`mcp.json`), and optional policy (`sync-policy.json`) live under `~/.config/agentsync/`. Runtime entries expose that content in each tool's format. Canonical content remains complete; policy changes only the view written to a runtime.
@@ -18,6 +24,7 @@ flowchart TD
     Sync --> Overlays[loadInstructionOverlays]
     Overlays --> Render[instructionRender]
     Render --> Instructions
+    Sync --> CustomAgents[Antigravity custom agent links]
     Sync --> Skills[syncSkills]
     Sync --> MCP[syncMCP]
     Skills --> Policy[loadSyncPolicy]

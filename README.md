@@ -137,6 +137,7 @@ See the [workflow guide](docs/AGENTSYNC_GUIDE.md) for batch repository sync (`--
 ## How Sync & Safety Work
 
 - **Global by default:** `agentsync` manages global machine-local configs; project repositories are handled separately via `agentsync --repo`.
+- **Antigravity custom agents:** Put `<name>.md` or `<name>/agent.md` in `~/.config/agentsync/antigravity/agents/`. Global sync links each definition into `~/.gemini/config/agents/` and leaves your own files intact.
 - **Smart format handling:** Uses symlinks where possible, and automatically adapts when an agent needs a special format — Cursor receives a managed `.mdc` rule with `alwaysApply`, and large Antigravity rules (> 22 KB) split automatically to avoid its 24 KB per-file truncation limit.
 - **Safe backups & privacy:** Every overwritten file is saved to a collision-resistant snapshot (`--rollback latest` skips no-op backups). `mcp.json` stays local and outward-only so tokens never leak between machines.
 

@@ -35,6 +35,8 @@ type watchSnapshot struct {
 	// managed copies and split Antigravity parts) so direct runtime edits
 	// trigger bidirectional reconciliation without touching MCP outputs.
 	ManagedTargets string
+	// CustomAgents fingerprints the Antigravity custom agent source tree.
+	CustomAgents string
 }
 
 func (a watchSnapshot) equal(b watchSnapshot) bool {
@@ -220,6 +222,10 @@ func watchSnapshotOf(cfg Config) (watchSnapshot, error) {
 		return watchSnapshot{}, err
 	}
 	snap.Instructions, err = instructionOverlayFingerprint(cfg.InstructionOverlayDir)
+	if err != nil {
+		return watchSnapshot{}, err
+	}
+	snap.CustomAgents, err = skillsFingerprint(antigravityAgentSource(cfg))
 	if err != nil {
 		return watchSnapshot{}, err
 	}
