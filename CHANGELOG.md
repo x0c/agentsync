@@ -12,6 +12,26 @@ the named acceptance is done.
 
 ### 简体中文
 
+## 1.9.0
+
+### English
+
+- Support OpenCode's new nested `mcp.servers` configuration schema (alongside legacy flat `mcp.<name>` backward compatibility) in both `opencode.json` and `opencode.jsonc`, preserving comments, `mcp.timeout`, `pool`, `oauth`, and other target-only fields while keeping `kilo` on its flat format (fixes #3).
+- Add Devin MCP configuration sync and runtime-local MCP sync support with full round-trip tests.
+- Sync Antigravity custom agents with per-definition ownership and read-only inspection previews.
+- Fix missed instruction overlay edits in `--watch` mode when changes land within the same filesystem timestamp granularity.
+- Harden WebUI mobile layout and upgrade `@x0c/ui` to `v0.6.0` (Latin-only fonts, lazy `CommandPalette`, and refreshed bilingual READMEs with Light/Dark WebUI demos).
+- Adopt the MITNC-1.0 license (`LicenseRef-MITNC-1.0`).
+
+### 简体中文
+
+- 支持 OpenCode 新版嵌套 `mcp.servers` 配置格式（同时向后兼容旧版扁平 `mcp.<name>` 写法），覆盖 `opencode.json` 与 `opencode.jsonc`，完整保留注释、`mcp.timeout`、`pool`、`oauth` 等工具专属字段，同时保持 `kilo` 使用原有扁平格式（修复 #3）。
+- 新增 Devin MCP 配置同步与按运行时隔离的本地 MCP 同步能力，并补齐端到端往返测试。
+- 支持 Antigravity 自定义 Agent 同步，按单条定义管理归属并提供只读预览。
+- 修复 `--watch` 模式下同一文件系统时间戳粒度内的指令片段编辑被漏检的问题。
+- 优化 WebUI 移动端适配并升级 `@x0c/ui` 至 `v0.6.0`（优化字体体积、按需加载命令面板，并补充浅/深色 WebUI 演示图）。
+- 切换开源协议至 MITNC-1.0（`LicenseRef-MITNC-1.0`）。
+
 ## 1.8.1
 
 ### English
